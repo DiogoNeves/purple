@@ -1,7 +1,9 @@
 import { aiFetch } from './ai';
+import { Study } from './study';
+import { descendants, lineage, nextDelegated } from './branch';
 import { Settings } from './settings';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, LoaderCircle, ChevronDown, ChevronRight, Download, RotateCcw, Send, Sparkles, Undo2, Workflow } from 'lucide-react';
+import { Scale, GitBranch, Maximize2, LoaderCircle, ChevronDown, ChevronRight, Download, RotateCcw, Send, Sparkles, Undo2, Workflow } from 'lucide-react';
 import { activeDecisions, revise } from './studio-model';
 import { loadThree, playerDocument } from './studio-player';
 import { readPlan } from './plan-stream';
@@ -61,6 +63,11 @@ export function Studio({ previous, previousBrief }) {
   const [candidate, setCandidate] = useState(null);
   const [open, setOpen] = useState({});
   const [error, setError] = useState('');
+  const [zoom, setZoom] = useState(null);
+  const [studyId, setStudyId] = useState(null);
+  const [batch, setBatch] = useState(null);
+  const [paused, setPaused] = useState(null);
+  const [notice, setNotice] = useState('');
   const request = useRef(null);
   const [prior] = useState(() => load('purple-plan-v1'));
   const current = starting ? null : game;
@@ -68,7 +75,42 @@ export function Studio({ previous, previousBrief }) {
   const active = current ? activeDecisions(current) : [];
   useEffect(() => () => request.current?.abort(), []);
 
-  function finish() {
+  const path = lineage(active, zoom);
+  const focused = path.at(-1);
+  const resumeRoot = paused && active.find(node => node.id === paused.root);
+  const canResume = resumeRoot && (!paused.critical || active.find(node => node.id === paused.critical)?.answer);
+
+  function toggleBranch(node, expanded) {
+    setOpen(old => expanded
+      ? { ...old, ...Object.fromEntries(descendants(active, node.id).map(child => [child.id, false])) }
+      : { ...old, [node.id]: true });
+  }
+
+  function focusBranch(id) {
+    setZoom(id);
+    if (!batch) setNotice('');
+    if (id) setOpen(old => ({ ...old, [id]: true }));
+    requestAnimationFrame(() => document.getElementById(id ? 'row-' + id : 'game-title')?.focus());
+  }
+
+  function saveStudy(id, study) {
+    const next = { ...game, studies: { ...game.studies, [id]: study } };
+    try { localStorage.setItem(key, JSON.stringify(next)); }
+    catch { setError('Storage full. This comparison will only last until reload.'); }
+    setGame(next);
+    setStudyId(id);
+  }
+
+  function gather(node) {
+    develop({ type: 'study', id: node.id, question: node.question, options: node.options,
+      message: 'Compare alternatives', previous: current.studies?.[node.id] && {
+        title: current.studies[node.id].plan.title, metric: current.studies[node.id].plan.metric,
+        results: current.studies[node.id].results,
+      } });
+  }
+
+  function finish(keepBatch = false) {
+    if (!keepBatch) setBatch(null);
     setCandidate(null);
     setPreview(null);
     setPending(null);
@@ -86,22 +128,34 @@ export function Studio({ previous, previousBrief }) {
     }
     try { localStorage.setItem(key, JSON.stringify(next)); }
     catch { setError('Browser storage full. Download your game before leaving.'); }
-    if (game) setPast(items => [...items.slice(-15), game]);
-    if (starting) setOpen({ d0: true });
+    if (game && (!batch || batch.steps === 0)) setPast(items => [...items.slice(-15), game]);
+    if (starting) {
+      setPaused(null);
+      setOpen({ d0: true });
+      setZoom(null);
+    }
     else if (pending?.id) setOpen(old => ({ ...old, [pending.id]: true }));
     setGame(next);
     if (!pending?.id) setMessage('');
     setStarting(false);
-    finish();
+    if (batch) setBatch({ ...batch, steps: batch.steps + 1 });
+    finish(!!batch);
   }
 
   async function develop(action) {
     if (pending) return;
     const project = current ?? { brief: action.message, nodes: [], history: [], modules: [] };
+    const evidence = project.studies?.[action.id];
+    if (evidence?.results && action.type !== 'study') {
+      action = { ...action, evidence: { metric: evidence.plan.metric, method: evidence.plan.method,
+        limitation: evidence.plan.limitation, results: evidence.results } };
+    }
     const branch = action.id && action.answer ? activeDecisions(project, action.id + '/' + action.answer) : [];
     const controller = new AbortController();
     request.current = controller;
     setPending(action);
+    if (action.type !== 'delegate') setNotice('');
+    if (action.type !== 'study') setStudyId(null);
     setError('');
     try {
       const response = await aiFetch({
@@ -118,6 +172,12 @@ export function Studio({ previous, previousBrief }) {
       })[response.status] ?? 'Generation failed. Try again.');
       const { graph } = await readPlan(response.body, setPreview);
       if (controller.signal.aborted) return;
+      if (action.type === 'study') {
+        if (!graph.plan || graph.comparisons.length !== action.options.length) throw new Error('Incomplete comparison. Try again.');
+        saveStudy(action.id, graph);
+        finish();
+        return;
+      }
       const next = revise(project, graph, action);
       if (graph.modules.length) setCandidate(next);
       else accept(next);
@@ -128,6 +188,35 @@ export function Studio({ previous, previousBrief }) {
     }
   }
 
+  useEffect(() => {
+    if (!batch || pending || !current) return;
+    const { critical, action, done } = nextDelegated(active, batch.root);
+    const target = critical?.id ?? action?.id;
+    if (target) {
+      const parents = lineage(active, target);
+      setOpen(old => ({ ...old, ...Object.fromEntries(parents.map(item => [item.id, true])) }));
+      requestAnimationFrame(() => document.getElementById('row-' + target)?.scrollIntoView({ block: 'center' }));
+    }
+    if (critical || done || batch.steps >= 6) {
+      setBatch(null);
+      setPaused(done ? null : { root: batch.root, critical: critical?.id });
+      setNotice(critical ? 'Your call · ' + critical.question + ' This decision is hard to reverse.'
+        : done ? 'All open choices in this branch are resolved.' : 'Six decisions completed. Review the branch before continuing.');
+      if (critical) focusBranch(critical.id);
+      return;
+    }
+    develop(action);
+  }, [batch, pending]);
+
+  function delegate(node) {
+    setPaused(null);
+    focusBranch(node.id);
+    setStudyId(null);
+    setNotice('');
+    setError('');
+    setBatch({ root: node.id, steps: 0 });
+  }
+
   function select(node, answer) {
     if (!answer || pending || node.answer === answer) return;
     const hidden = node.answer && node.answer !== answer && active.some(child => child.parent === node.id + '/' + node.answer);
@@ -135,7 +224,8 @@ export function Studio({ previous, previousBrief }) {
     develop({ type: 'choose', id: node.id, answer, message: node.question + ' → ' + answer });
   }
 
-  const stage = candidate ? 'Checking the first frame…' : preview?.building ? 'Building the game…'
+  const stage = pending?.type === 'study' ? 'Comparing trade-offs…' : candidate ? 'Checking the first frame…' : preview?.building ? 'Building the game…'
+    : batch ? 'Delegating · ' + (batch.steps + 1) + ' of up to 6…'
     : pending?.type === 'choose' ? 'Applying your choice…' : 'Mapping decisions…';
   function stop() { request.current?.abort(); finish(); }
   function progress() {
@@ -150,29 +240,44 @@ export function Studio({ previous, previousBrief }) {
   }
 
   function tree(parent = null) {
-    return <ul>{active.filter(node => node.parent === parent).map(node => {
+    const rows = !parent && focused ? [focused] : active.filter(node => node.parent === parent);
+    return <ul>{rows.map(node => {
       const changing = pending?.id === node.id;
-      const expanded = changing || open[node.id];
+      const expanded = changing || !!open[node.id];
       const Arrow = expanded ? ChevronDown : ChevronRight;
       const selected = node.answer ?? (node.risk === 'reversible' ? node.options[0].name : null);
       const branch = node.id + '/' + node.answer;
       const count = active.filter(child => child.parent === branch).length;
       return <li key={node.id}>
-        <button className="plan-row" aria-expanded={!!expanded}
-          onClick={() => setOpen(old => ({ ...old, [node.id]: !expanded }))}
+        <div className="studio-row">
+        <button className="studio-bullet" title="Focus this branch" aria-label={'Zoom into ' + node.question}
+          onClick={() => focusBranch(node.id)}><span /></button>
+        <button className="plan-row" id={'row-' + node.id} aria-expanded={expanded}
+          onClick={() => toggleBranch(node, expanded)}
           onKeyDown={event => {
+            if ((event.metaKey || event.altKey) && ['Period', 'Comma'].includes(event.code)) {
+              event.preventDefault();
+              focusBranch(event.code === 'Period' ? node.id : path.at(-2)?.id ?? null);
+              return;
+            }
             const rows = [...document.querySelectorAll('.plan-row')];
             const index = rows.indexOf(event.currentTarget);
             if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
               event.preventDefault();
               rows[index + (event.key === 'ArrowUp' ? -1 : 1)]?.focus();
             }
-            if (expanded && event.key === 'ArrowRight') event.currentTarget.nextElementSibling.querySelector('.option')?.focus();
-            if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') setOpen({ ...open, [node.id]: event.key === 'ArrowRight' });
+            if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+              event.preventDefault();
+              if (expanded !== (event.key === 'ArrowRight')) toggleBranch(node, expanded);
+              else if (expanded) event.currentTarget.parentElement.nextElementSibling.querySelector('.option')?.focus();
+              else if (node === focused) focusBranch(path.at(-2)?.id ?? null);
+              else document.getElementById('row-' + node.parent?.split('/')[0])?.focus();
+            }
           }}>
           <Arrow /><span><strong>{node.question}</strong>{selected && ' · ' + selected}</span>
-          {changing ? <small className="needs-you">Updating…</small> : <small className={selected ? '' : 'needs-you'}>{node.answer ? count ? count + ' more' : 'Chosen' : selected ? 'AI default' : 'Your call'}</small>}
+          {changing ? <small className="needs-you">Updating…</small> : <small className={selected ? '' : 'needs-you'}>{node.answer ? count ? count + ' more' : node.delegated ? 'Delegated' : 'Chosen' : selected ? 'AI default' : 'Your call'}</small>}
         </button>
+        </div>
         {expanded && <div className="plan-branch">
           <div className="option-list detailed" aria-busy={changing} onKeyDown={event => {
             const options = [...event.currentTarget.querySelectorAll('button')];
@@ -180,7 +285,7 @@ export function Studio({ previous, previousBrief }) {
               event.preventDefault();
               options[options.indexOf(event.target) + (event.key === 'ArrowUp' ? -1 : 1)]?.focus();
             } else if (event.key === 'ArrowLeft' || event.key === 'Escape') {
-              event.currentTarget.parentElement.previousElementSibling.focus();
+              document.getElementById('row-' + node.id)?.focus();
             }
           }}>
             {node.options.map((option, i) => <button className={changing && pending.answer === option.name ? 'option updating' : 'option'} key={i} disabled={!!pending}
@@ -195,7 +300,17 @@ export function Studio({ previous, previousBrief }) {
             <input name="custom" aria-label={'Custom answer for ' + node.question} placeholder="Your own option…" maxLength={400} disabled={!!pending} required />
             <button className="quiet" disabled={!!pending}>Try it</button>
           </form>
+          <div className="branch-tools">
+            <button className="quiet" disabled={!!pending} aria-expanded={studyId === node.id && !!current.studies?.[node.id]}
+              onClick={() => current.studies?.[node.id] ? setStudyId(studyId === node.id ? null : node.id) : gather(node)}>
+              <Scale /> Trade-offs & test
+            </button>
+            <button className="quiet" disabled={!!pending} onClick={() => delegate(node)}
+              title="Follow recommended reversible choices. Stop at a critical decision or six steps."><GitBranch /> Delegate branch</button>
+          </div>
           {changing && progress()}
+          {studyId === node.id && current.studies?.[node.id] && <Study node={node} study={current.studies[node.id]}
+            record={study => saveStudy(node.id, study)} refresh={() => gather(node)} disabled={!!pending} />}
           {!node.answer && <p><Sparkles /> {node.rationale}</p>}
           {node.answer && <button className="next" disabled={!!pending} onClick={() =>
             develop({ type: 'deepen', id: node.id, message: 'Find another decision under ' + node.question + ' → ' + selected })}>Explore further</button>}
@@ -215,11 +330,11 @@ export function Studio({ previous, previousBrief }) {
     </header>
     <main className={starting && !pending ? 'planner plan-start studio' : 'workspace studio'}>
       <section>
-        <h1>{current?.title ?? preview?.title ?? 'What game are you imagining?'}</h1>
+        <h1 id="game-title" tabIndex={-1}>{current?.title ?? preview?.title ?? 'What game are you imagining?'}</h1>
         {starting && !pending && <p>Describe the experience you want. Start with as little as a single idea.</p>}
-        {current && <details><summary>Game chat · {current.history.length}</summary>
+        {current && !focused && <details><summary>Game chat · {current.history.length}</summary>
           {current.history.map((item, i) => <div key={i}><strong>{item.request}</strong><p>{item.reply}</p></div>)}</details>}
-        {current && !pending && <p>{current.history.at(-1).reply}</p>}
+        {current && !focused && !pending && <p>{current.history.at(-1).reply}</p>}
         <form className="game-chat" onSubmit={event => {
           event.preventDefault();
           if (!message.trim() || pending) return;
@@ -232,7 +347,7 @@ export function Studio({ previous, previousBrief }) {
               <label key={id}><input type="radio" className="visually-hidden" checked={engine === id}
                 disabled={!!pending} onChange={() => setEngine(id)} name="engine" /><span>{title}</span></label>)}
           </fieldset>}
-          <textarea autoFocus aria-label={starting ? 'Game idea' : 'Game chat'} rows={starting ? 4 : 2} disabled={!!pending}
+          <textarea autoFocus aria-label={starting ? 'Game idea' : 'Game chat'} rows={starting ? 4 : focused ? 1 : 2} disabled={!!pending}
             value={message} maxLength={2000} onChange={event => setMessage(event.target.value)}
             placeholder={starting ? 'What should it feel like to play?' : 'Ask a question or change the game…'}
             onKeyDown={event => {
@@ -259,10 +374,20 @@ export function Studio({ previous, previousBrief }) {
             <button className="quiet" disabled={!!pending || !past.length} onClick={() => {
               const prior = past.at(-1);
               localStorage.setItem(key, JSON.stringify(prior));
-              setGame(prior); setPast(past.slice(0, -1)); setError('');
+              setGame(prior); setPaused(null); setNotice(''); setZoom(null); setStudyId(null); setPast(past.slice(0, -1)); setError('');
             }}><Undo2 /> Undo revision</button>
             <button className="quiet" onClick={() => saveFile('project.json', JSON.stringify(current, null, 2), 'application/json')}>Export project</button>
           </div>
+          {focused && <nav className="outline-path studio-path" aria-label="Decision path">
+            <button className="quiet" onClick={() => focusBranch(null)}>All decisions</button>
+            {path.map(item => <span className="outline-crumb" key={item.id}><ChevronRight />
+              <button className="quiet" aria-current={item === focused ? 'page' : undefined} onClick={() => focusBranch(item.id)}>{item.question}</button>
+            </span>)}
+          </nav>}
+          {notice && <p className="branch-notice" role="status">{notice}</p>}
+          {canResume && !pending && <button className="quiet" onClick={() => delegate(resumeRoot)}>
+            <GitBranch /> Resume delegation · {resumeRoot.question}
+          </button>}
           {tree()}
         </>}
       </section>

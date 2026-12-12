@@ -193,3 +193,13 @@ Terra returns JavaScript modules for a fixed canvas, keyboard and pointer interf
 The production application calls OpenAI directly with the visitor’s own key. Only loopback development builds can use the local server key. A saved browser credential overrides the local server and fails closed when locked. Keep credentials outside project records, generated players, prompts and exports.
 
 Encrypt browser keys with AES-GCM and a passphrase-derived key. Store the encrypted value locally and keep unlocked credentials in tab memory. Same-origin code, extensions and compromised devices remain risks. Use Keychain for local development. Scan staged files locally, Git history in CI and public output during builds.
+
+## 0024 — Let the brief choose the renderer
+
+A fixed Canvas API limited the games a brief could express. Auto lets the model choose Canvas or Three.js. The author can specify a renderer or explicitly rebuild an existing project. The player loads the bundled Three.js core only for 3D and embeds it in downloaded games. This adds weight to 3D exports and requires worker WebGL2 support. A successful first frame still needs playtesting.
+
+## 0025 — Delegate a focused branch and question its defaults
+
+Deep projects need a way to narrow attention and hand off reversible choices. Bullets focus a subtree and breadcrumbs preserve the path. Purple checks the active branch after every revision and pauses at any open critical choice. Delegation accepts only the recommended reversible answer and rejects edits to other answers. Risk classification depends on model judgment. Six revisions per batch bound automatic spending and share one undo point.
+
+The model can propose trade-offs and a falsifiable test from the current game. The user can inspect the simulation and run 100 paired trials per option in an isolated worker. Show the assumptions, threshold, means and pass counts. A model can omit the very difference being tested, so flag ties and offer a different metric. These results describe the simulation only.

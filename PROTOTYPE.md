@@ -17,7 +17,11 @@ Open the local development app at http://127.0.0.1:4173/ and describe a game. Th
 
 Choose an answer or type your own. Each revision sends the active decisions, brief, current game modules, requested change and recent chat to OpenAI. New questions appear beneath the choice that prompted them. **Explore further** asks for another layer. Use chat for cross-cutting changes. **Undo revision** keeps up to 16 prior snapshots in this session. The browser saves one current studio game locally. **Export project** downloads its decisions, history and code as JSON. **Download HTML** saves the playable build.
 
-Generated games use a 960 × 600 canvas with keyboard and pointer input. The player needs OffscreenCanvas support. Each request has a 68,000-byte input limit and 8,000 output tokens and reserves three of the same 100 local review slots when using the local server key. The app checks that the first frame runs. Playtest the rules and controls after each change.
+Click a bullet to focus a decision. Use the path to return, or use Command/Alt with period and comma on a row. **Delegate branch** follows reversible defaults, including newly opened questions. It pauses for a human at an unanswered critical decision. **Resume delegation** returns to the original branch. Review after six steps per batch. Each step can cost an AI request. Undo restores the state before that batch.
+
+**Trade-offs & test** requests an option comparison and a proposed simulation. Inspect its assumptions and code before running it. Local trials use the same seeds for each option. Results inform the next choice and expire when the game changes. A tie can mean the test missed a difference.
+
+Choose Auto, 2D Canvas or 3D Three.js. Switching renderers rebuilds the game code while keeping decisions. Three.js requires WebGL2 and uses the bundled core library. Generated games use a 960 × 600 canvas with keyboard and pointer input. The player needs OffscreenCanvas support. Each request has a 68,000-byte input limit and 8,000 output tokens and reserves three of the same 100 local review slots when using the local server key. The app checks that the first frame runs. Playtest the rules and controls after each change.
 
 ## Earlier preset projects
 

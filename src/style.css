@@ -376,3 +376,20 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--s
 .studio .renderer { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px; font-size: .92rem; }
 .studio .browser-output { flex-wrap: wrap; }
 .studio iframe:fullscreen { width: 100%; height: 100%; border-radius: 0; }
+.studio-row { display: flex; align-items: center; border-top: 1px solid var(--border); }
+.studio-row .plan-row { border-top: 0; min-width: 0; }
+.studio-bullet { display: grid; place-items: center; width: 30px; min-height: 44px; background: none; border: none; }
+.studio-bullet span { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.studio-bullet:is(:focus-visible,:hover) span { background: var(--purple); box-shadow: 0 0 0 6px var(--selected); }
+.studio .plan-branch { margin-left: 14px; }
+.studio .plan-branch .plan-branch .plan-branch { margin-left: 0; }
+.studio-path { margin: 10px 0; }
+.studio-path .quiet { text-align: left; }
+.studio-path [aria-current] { color: var(--dark); font-weight: 600; }
+.branch-tools { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--purple); font-size: .93rem; }
+.branch-tools .quiet { min-height: 44px; border-radius: 8px; }
+.branch-notice, .study { padding: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; font-size: .96rem; }
+.study h3 { font-size: 1.05rem; margin: 12px 0; }
+.study > div { margin-bottom: 14px; }
+.studio .study p { margin: 6px 0; }
+.study pre { white-space: pre-wrap; font-size: .82rem; overflow-wrap: anywhere; }

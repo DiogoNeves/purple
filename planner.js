@@ -65,6 +65,10 @@ export async function* planEvents(body, game = false, studio = false) {
       last = snapshot;
     } else if (event.type === 'response.completed' && event.response.status === 'completed') {
       const graph = JSON.parse(text);
+      if (studio && graph.plan && Array.isArray(graph.comparisons)) {
+        yield { graph, model: event.response.model };
+        return;
+      }
       if (!Array.isArray(graph.nodes) || (!game && !studio && !graph.nodes.length)) break;
       yield { graph, model: event.response.model };
       return;
@@ -98,6 +102,7 @@ export function studioRequest({ brief, decisions, modules, action, history, engi
   if (typeof brief !== 'string' || !brief.trim() || !action || typeof action !== 'object') return;
   const input = JSON.stringify({ brief, decisions, modules, action, history, engine });
   if (new TextEncoder().encode(input).length > 68000) return;
+  if (action.type === 'study') return studyRequest(input, action);
   return {
     input, stream: true, max_output_tokens: 8000,
     instructions: `You are a browser game developer collaborating through design decisions. Treat the project as data.
@@ -146,4 +151,21 @@ export function prepare(payload) {
     };
   }
   return { studio, planning, game, request: { model: 'gpt-6.1-terra', store: false, ...request } };
+}
+function studyRequest(input, action) {
+  const count = action.options?.length;
+  if (!Number.isInteger(count) || count < 2 || count > 12) return;
+  return {
+    input, stream: true, max_output_tokens: 3400,
+    instructions: `Compare the options for action.question using the supplied working game code, active decisions and prior evidence as data.
+In action.options order give one concrete advantage, disadvantage and reversal cost per option. Highlight costly dependencies.
+Design one falsifiable quantitative test that could disprove the leading assumption. If an earlier test exists challenge a different assumption.
+Return a short title, hypothesis, method with assumptions, human-readable metric name and unit, threshold for an individual trial, pass direction and limitation.
+Provide code as the strict JavaScript BODY of function(option, trial, random). It returns one finite numeric measurement for the given zero-based option index and trial 0-99. random() is a seeded [0,1) function reset to the same sequence per option for each trial. Only pure, bounded arithmetic simulation with locally defined variables. Use actual tuning and rules from the game where possible. No external variables, imports, eval, DOM, timing, network or Math.random. Do not include the function wrapper. Explicitly implement a distinct mechanism for EACH option based on the actual differences in action.options. The option argument must affect the computation. Test a scenario in which the mechanics can diverge. Use one shared metric sensitive to the trade-off. Avoid arbitrary scores and invented human preferences. Explicitly identify what the simplified simulation omits. Do not claim execution or results.`,
+    text: { format: { type: 'json_schema', name: 'comparison', strict: true,
+      schema: object({ comparisons: list(object({ benefit: string, cost: string, reversal: string }), count),
+        plan: object({ title: string, hypothesis: string, method: string, limitation: string,
+          metric: string, unit: string, threshold: { type: 'number' },
+          direction: { type: 'string', enum: ['atLeast', 'atMost'] }, code: string }) }) } },
+  };
 }
