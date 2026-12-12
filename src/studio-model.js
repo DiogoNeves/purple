@@ -11,7 +11,10 @@ function choose(node, answer) {
 }
 
 export function revise(previous, graph, action) {
-  const modules = new Map(previous.modules.map(part => [part.id, part]));
+  const engine = graph.engine ?? previous.engine ?? 'canvas';
+  const switching = previous.modules.length && engine !== (previous.engine ?? 'canvas');
+  if (switching && action.type !== 'convert') throw new Error('Choose a renderer explicitly before converting the game.');
+  const modules = new Map((switching ? [] : previous.modules).map(part => [part.id, part]));
   for (const part of graph.modules) modules.set(part.id, part);
   if (!modules.size) throw new Error('No playable version arrived. Try again.');
   const nodes = previous.nodes.map(node => ({ ...node }));
@@ -28,7 +31,7 @@ export function revise(previous, graph, action) {
     if (nodes.some(node => node.parent === parent && node.question === item.question)) continue;
     nodes.push({ ...item, id: 'd' + nodes.length, parent, answer: null });
   }
-  return { ...previous, title: previous.title || graph.title, nodes, modules: [...modules.values()],
+  return { ...previous, engine, title: previous.title || graph.title, nodes, modules: [...modules.values()],
     controls: graph.controls || previous.controls,
     history: [...previous.history, { request: action.message, reply: graph.reply }] };
 }

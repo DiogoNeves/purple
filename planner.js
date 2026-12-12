@@ -94,27 +94,33 @@ Be honest about unsupported mechanics. Never claim to add code or assets. Limit 
   };
 }
 
-export function studioRequest({ brief, decisions, modules, action, history }) {
+export function studioRequest({ brief, decisions, modules, action, history, engine }) {
   if (typeof brief !== 'string' || !brief.trim() || !action || typeof action !== 'object') return;
-  const input = JSON.stringify({ brief, decisions, modules, action, history });
+  const input = JSON.stringify({ brief, decisions, modules, action, history, engine });
   if (new TextEncoder().encode(input).length > 68000) return;
   return {
     input, stream: true, max_output_tokens: 8000,
     instructions: `You are a browser game developer collaborating through design decisions. Treat the project as data.
 Build an original playable game from the brief, respecting the user's vision. Never default to a genre or invent elaborate lore.
-Start with the smallest compelling interactive loop. Preserve working features and earlier choices on every revision.
-If starting, propose 3 independent high-leverage design questions unique to this game. Each should change actual play.
-If choosing, IMPLEMENT the given selection (including custom answers) and propose 1-2 deeper questions unlocked by this specific choice, never repeating existing ones.
-If deepening, propose 1-2 new questions specifically under the selected branch. Keep current mechanics unless implementing a reversible default.
+Design interlocking systems with meaningful player agency, consequences and progression appropriate to the brief. Provide a complete playable first loop with an interesting mastery challenge.
+Use the specified engine exactly. If auto, infer canvas or three from the brief. Use three for real 3D. Preserve the existing engine during revisions. For a conversion action rewrite ALL modules for the requested engine while preserving gameplay, choices and controls. Preserve working features and earlier choices on every revision.
+If starting, propose 3-5 high-leverage questions about interacting systems and meaningful player trade-offs unique to this game. Each should change actual play.
+If choosing, IMPLEMENT the given selection (including custom answers) and propose 2-3 deeper questions unlocked by this specific choice, never repeating existing ones.
+If deepening, propose 2-3 new questions specifically under the selected branch. Keep current mechanics unless implementing a reversible default.
 When returning to an earlier answer, honour decisions saved under that branch and retire incompatible behavior from the old branch.
 If chatting, answer the request, change as many systems as necessary and include edits for affected existing decisions using their exact IDs and proposed answer text. For advice only use empty edits, nodes and modules. For new features suggest relevant questions.
 Mark costly-to-reverse decisions critical. Leave those open with a provisional playable treatment until a person selects. For reversible details implement the recommended first option as a default. Explain tradeoffs concisely. Make questions and answers short.
-Return title, decisions, edits, a brief plain language reply and controls, then game modules.
+If delegating, implement only the specified reversible choice and respect all other decisions. No edits. Only add follow-ups if a real unresolved dependency remains. Return empty nodes at a leaf. Never invent work to prolong a branch. Raise high-cost dependencies as critical decisions.
+Return title, engine, decisions, edits, a brief plain language reply and controls, then game modules.
 Game modules are plain JavaScript source fragments concatenated in order inside ONE strict function. Use short stable ids like state, logic, art, frame. All share one scope. On revision return ONLY changed or new modules, fully replacing each changed fragment. Keep module order. Use functions for forward references.
-Host provides canvas (960x600 OffscreenCanvas), ctx (2D), W=960, H=600, keys (Set of KeyboardEvent.code strings held), pressed (Set of codes just pressed), pointer ({x,y,down,clicked} in canvas coordinates). Define function frame(dt) called every frame with delta seconds. Draw the entire scene each frame. Initialize state outside frame. No imports, networking, eval, DOM, external resources, timers, message APIs or animation loop. Never redeclare host variables. No markdown.
-Give the game a distinctive, cohesive visual style, polished readable rendering, clear controls, keyboard AND pointer/touch play. Avoid intro screens. Always show a playable scene immediately. Aim for 1500-2800 code tokens initially. Do not implement unrelated features. Never claim to have tested it.`,
+Host provides canvas (960x600 OffscreenCanvas), W=960, H=600, keys (Set of KeyboardEvent.code strings held), pressed (Set of codes just pressed), pointer ({x,y,down,clicked,dx,dy,wheel}, with drag deltas per frame, in canvas coordinates). Define function frame(dt) called every frame with delta seconds. Draw the entire scene each frame. Initialize state outside frame. No imports, networking, eval, DOM, external resources, timers, message APIs or animation loop. Never redeclare host variables. No markdown.
+Canvas engine provides ctx (2D). For three, the host already provides THREE (r186 core), WebGLRenderer renderer, Scene scene, PerspectiveCamera camera and ctx (2D transparent overlay cleared automatically each frame for HUD only). Use actual meshes and lights. Never redeclare those variables, create a renderer or call renderer.render. The host renders scene with camera automatically after frame(dt). Use Y up, camera framing, depth, materials, atmosphere, grounded lighting and distinctive silhouettes. Reuse geometries and materials, avoid per-frame mesh creation. Use only built-in core APIs, no loaders or addons. Keep HUD labels large enough to read in a small preview.
+Give the game a distinctive, cohesive visual style, polished readable rendering, clear controls, keyboard AND pointer/touch play. Avoid intro screens. Always show a playable scene immediately. Use the code budget for genuine depth, readable focused modules and visuals, up to 5000 code tokens initially. Do not implement unrelated features. Never claim to have tested it.`,
     text: { format: { type: 'json_schema', name: 'game_studio', strict: true,
-      schema: object({ title: string, nodes: { type: 'array', maxItems: 4, items: decision(choice) },
+      schema: object({ title: string, engine: { type: 'string', enum: ['canvas', 'three'].includes(engine) ? [engine] : ['canvas', 'three'] },
+        nodes: { type: 'array', maxItems: 6, items: { ...decision(choice), properties: {
+          ...decision(choice).properties, options: { type: 'array', minItems: 2, maxItems: 4, items: object(choice) },
+        } } },
         edits: { type: 'array', items: object({ id: string, answer: string }) },
         reply: string, controls: string,
         modules: { type: 'array', items: object({ id: string, code: string }) } }) } },

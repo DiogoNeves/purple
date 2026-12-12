@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { build } from 'vite';
 
 // Bundle the same runtime as the live preview, with no external imports.
@@ -16,10 +17,28 @@ async function bundlePlayer() {
   return JSON.stringify({ script, css });
 }
 
+async function bundleThree() {
+  const license = await readFile(new URL('./node_modules/three/LICENSE', import.meta.url), 'utf8');
+  const result = await build({
+    configFile: false, publicDir: false, logLevel: 'error',
+    build: { write: false, lib: { entry: 'src/three-engine.js', formats: ['iife'], name: 'THREE' } },
+  });
+  const chunk = [result].flat().flatMap(bundle => bundle.output).find(file => file.type === 'chunk');
+  return '/*!\n' + license + '\n*/\n' + chunk.code;
+}
+
 export function standalonePlugin() {
+  let engine;
   return {
     name: 'purple-standalone',
     configureServer(server) {
+      server.middlewares.use('/three-runtime.js', async (req, res, next) => {
+        try {
+          engine ??= bundleThree();
+          res.setHeader('Content-Type', 'text/javascript');
+          res.end(await engine);
+        } catch (error) { engine = null; next(error); }
+      });
       server.middlewares.use('/player.json', async (req, res, next) => {
         try {
           res.setHeader('Content-Type', 'application/json');
@@ -30,6 +49,7 @@ export function standalonePlugin() {
       });
     },
     async generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'three-runtime.js', source: await bundleThree() });
       this.emitFile({ type: 'asset', fileName: 'player.json', source: await bundlePlayer() });
     },
   };

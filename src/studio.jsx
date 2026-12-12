@@ -1,9 +1,9 @@
 import { aiFetch } from './ai';
 import { Settings } from './settings';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { LoaderCircle, ChevronDown, ChevronRight, Download, RotateCcw, Send, Sparkles, Undo2, Workflow } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Maximize2, LoaderCircle, ChevronDown, ChevronRight, Download, RotateCcw, Send, Sparkles, Undo2, Workflow } from 'lucide-react';
 import { activeDecisions, revise } from './studio-model';
-import { playerDocument } from './studio-player';
+import { loadThree, playerDocument } from './studio-player';
 import { readPlan } from './plan-stream';
 
 const key = 'purple-studio-v1';
@@ -20,21 +20,32 @@ function saveFile(name, source, type) {
 
 function Player({ game, result }) {
   const frame = useRef(null);
+  const [source, setSource] = useState('');
+  const is3D = game.engine === 'three';
+  const html = useMemo(() => is3D && !source ? '' : playerDocument(game.modules, source), [game.modules, source, is3D]);
+  useEffect(() => {
+    if (!is3D) return;
+    let live = true;
+    loadThree().then(code => { if (live) setSource(code); }, () => { if (live) result('unavailable'); });
+    return () => { live = false; };
+  }, [is3D]);
   const [restart, setRestart] = useState(0);
   useLayoutEffect(() => {
     function receive(event) {
       if (event.source !== frame.current?.contentWindow) return;
-      if (event.data === 'ready' || event.data === 'failed') result(event.data);
+      if (['ready', 'failed', 'no-webgl'].includes(event.data)) result(event.data);
     }
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [result]);
+  if (!html) return <p role="status">Loading Three.js…</p>;
   return <>
-    <iframe ref={frame} key={restart} title="Playable game" sandbox="allow-scripts" srcDoc={playerDocument(game.modules)} />
+    <iframe ref={frame} key={restart} title="Playable game" sandbox="allow-scripts" srcDoc={html} />
     <p>{game.controls}</p>
     <div className="browser-output">
+      <button className="quiet" onClick={() => { frame.current.focus(); frame.current.requestFullscreen?.(); }}><Maximize2 /> Full screen</button>
       <button className="quiet" onClick={() => setRestart(n => n + 1)}><RotateCcw /> Restart</button>
-      <button className="quiet" onClick={() => saveFile('game.html', playerDocument(game.modules), 'text/html')}><Download /> Download HTML</button>
+      <button className="quiet" onClick={() => saveFile('game.html', html, 'text/html')}><Download /> Download HTML</button>
     </div>
   </>;
 }
@@ -43,6 +54,7 @@ export function Studio({ previous, previousBrief }) {
   const [game, setGame] = useState(() => load(key));
   const [past, setPast] = useState([]);
   const [starting, setStarting] = useState(!game);
+  const [engine, setEngine] = useState('auto');
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -94,7 +106,7 @@ export function Studio({ previous, previousBrief }) {
     try {
       const response = await aiFetch({
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'studio', brief: project.brief, modules: project.modules, action,
+        body: JSON.stringify({ kind: 'studio', engine: action.engine ?? (current ? current.engine ?? 'canvas' : engine), brief: project.brief, modules: project.modules, action,
           decisions: [...new Set([...active, ...branch])].map(({ id, question, answer, parent, risk, options }) =>
             ({ id, question, answer, parent, risk, options: options.map(item => item.name) })),
           history: project.history.slice(-3) }),
@@ -214,6 +226,12 @@ export function Studio({ previous, previousBrief }) {
           if (starting && game && !window.confirm('Replace this game once the new version runs? Download your current game first to keep a copy.')) return;
           develop({ type: starting ? 'start' : 'chat', message: message.trim() });
         }}>
+          {starting && <fieldset className="aspect-switch">
+            <legend className="visually-hidden">Renderer</legend>
+            {Object.entries({ auto: 'Auto', canvas: '2D Canvas', three: '3D Three.js' }).map(([id, title]) =>
+              <label key={id}><input type="radio" className="visually-hidden" checked={engine === id}
+                disabled={!!pending} onChange={() => setEngine(id)} name="engine" /><span>{title}</span></label>)}
+          </fieldset>}
           <textarea autoFocus aria-label={starting ? 'Game idea' : 'Game chat'} rows={starting ? 4 : 2} disabled={!!pending}
             value={message} maxLength={2000} onChange={event => setMessage(event.target.value)}
             placeholder={starting ? 'What should it feel like to play?' : 'Ask a question or change the game…'}
@@ -250,12 +268,20 @@ export function Studio({ previous, previousBrief }) {
       </section>
       {(!starting || pending) && <section className="preview panel">
         <div className="panel-heading"><h2>Live preview</h2>
+          {current && !pending && <select aria-label="Renderer" className="renderer" value={current.engine ?? 'canvas'}
+            onChange={event => {
+              const next = event.target.value;
+              if (window.confirm('Rebuild the game for this renderer? Purple will keep your decisions and replace the game code after a successful first frame.')) {
+                develop({ type: 'convert', engine: next, message: 'Convert the entire game to ' + (next === 'three' ? '3D Three.js' : '2D Canvas') });
+              }
+            }}><option value="canvas">2D Canvas</option><option value="three">3D Three.js</option></select>}
           {pending && <small className="revision-line"><LoaderCircle aria-hidden="true" /> {stage}</small>}
         </div>
         {view ? <Player key={view.history.length} game={view} result={state => {
           if (state === 'ready' && candidate) accept(candidate);
-          if (state === 'failed') {
-            setError('The game could not run. Try a different revision or undo.');
+          if (state !== 'ready') {
+            setError(state === 'no-webgl' ? 'This browser needs WebGL 2 for 3D games.' : state === 'unavailable'
+              ? 'Three.js could not load. Reload to retry.' : 'The game could not run. Try a different revision or undo.');
             finish();
           }
         }} /> : <p>Preparing a playable browser game from your brief…</p>}
