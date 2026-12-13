@@ -10,7 +10,7 @@ export function descendants(nodes, root) {
 export function nextDelegated(nodes, root) {
   const branch = descendants(nodes, root);
   const open = branch.filter(node => !node.answer);
-  const critical = open.find(node => node.risk !== 'reversible');
+  const critical = branch.find(node => node.review) ?? open.find(node => node.risk !== 'reversible');
   if (critical) return { critical };
   if (!open.length) return { done: true };
   const node = open[0];

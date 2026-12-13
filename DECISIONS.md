@@ -203,3 +203,17 @@ A fixed Canvas API limited the games a brief could express. Auto lets the model 
 Deep projects need a way to narrow attention and hand off reversible choices. Bullets focus a subtree and breadcrumbs preserve the path. Purple checks the active branch after every revision and pauses at any open critical choice. Delegation accepts only the recommended reversible answer and rejects edits to other answers. Risk classification depends on model judgment. Six revisions per batch bound automatic spending and share one undo point.
 
 The model can propose trade-offs and a falsifiable test from the current game. The user can inspect the simulation and run 100 paired trials per option in an isolated worker. Show the assumptions, threshold, means and pass counts. A model can omit the very difference being tested, so flag ties and offer a different metric. These results describe the simulation only.
+
+## 0026 — Start with the creator’s intent and follow dependencies
+
+**Accepted · 2026-12-13**
+
+Jump timing and camera choices appeared before the player promise or first release had been discussed. Start the interview with vision, scope and implementation. Open one question at a time and ask the model to challenge an assumption, recommend a path and explain what could change that recommendation. Keep the first playable version provisional. Existing projects can add these questions explicitly.
+
+Use the parent answer for outline placement. Store other dependencies by decision ID with a reason. A change can sharpen open questions, but chosen answers and linked drafts stay visible for review. Traverse dependencies once per change, including cycles. Delegation pauses for review. The model can miss links, so the creator can also add or remove them in Connections.
+
+## 0027 — Work on other aspects alongside the game
+
+**Accepted · 2026-12-13**
+
+An audience decision can shape both the game and its launch. A named aspect has its own outline and chat history with access to the same brief, game code and active decisions. Planning requests cannot replace the playable modules. Store editable Markdown artefacts with their aspect and source links in the project. Save drafts locally and export them individually. This supports text work such as store copy and playtest plans. The creator still needs to check claims and update drafts after a change.

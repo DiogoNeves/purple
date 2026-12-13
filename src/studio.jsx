@@ -4,7 +4,8 @@ import { descendants, lineage, nextDelegated } from './branch';
 import { Settings } from './settings';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Scale, GitBranch, Maximize2, LoaderCircle, ChevronDown, ChevronRight, Download, RotateCcw, Send, Sparkles, Undo2, Workflow } from 'lucide-react';
-import { activeDecisions, revise } from './studio-model';
+import { ProjectTools, Connections } from './project-tools';
+import { activeDecisions, aspectOf, aspects, revise } from './studio-model';
 import { loadThree, playerDocument } from './studio-player';
 import { readPlan } from './plan-stream';
 
@@ -61,8 +62,12 @@ export function Studio({ previous, previousBrief }) {
   const [pending, setPending] = useState(null);
   const [preview, setPreview] = useState(null);
   const [candidate, setCandidate] = useState(null);
-  const [open, setOpen] = useState({});
+  const [open, setOpen] = useState(() => {
+    const first = game?.nodes.find(node => node.foundation && (!node.answer || node.review));
+    return first ? { [first.id]: true } : {};
+  });
   const [error, setError] = useState('');
+  const [aspect, setAspect] = useState('Game');
   const [zoom, setZoom] = useState(null);
   const [studyId, setStudyId] = useState(null);
   const [batch, setBatch] = useState(null);
@@ -75,10 +80,24 @@ export function Studio({ previous, previousBrief }) {
   const active = current ? activeDecisions(current) : [];
   useEffect(() => () => request.current?.abort(), []);
 
+  const history = current?.history.filter(entry => aspectOf(entry) === aspect) ?? [];
+  function switchAspect(name) {
+    setAspect(name);
+    setZoom(null);
+    setMessage('');
+    setNotice('');
+    setStudyId(null);
+  }
+
+  function jump(node) {
+    switchAspect(aspectOf(node));
+    focusBranch(node.id);
+  }
+
   const path = lineage(active, zoom);
   const focused = path.at(-1);
   const resumeRoot = paused && active.find(node => node.id === paused.root);
-  const canResume = resumeRoot && (!paused.critical || active.find(node => node.id === paused.critical)?.answer);
+  const canResume = resumeRoot && (!paused.critical || active.some(node => node.id === paused.critical && node.answer && !node.review));
 
   function toggleBranch(node, expanded) {
     setOpen(old => expanded
@@ -116,10 +135,10 @@ export function Studio({ previous, previousBrief }) {
     setPending(null);
   }
 
-  function accept(next) {
+  function accept(next, action = pending) {
     const risks = active.filter(node => {
       const answer = next.nodes.find(item => item.id === node.id)?.answer;
-      return !starting && node.id !== pending?.id && node.risk === 'critical' && answer && answer !== node.answer;
+      return !starting && node.id !== action?.id && node.risk === 'critical' && answer && answer !== node.answer;
     });
     if (risks.length && !window.confirm('Apply these critical decisions?\n\n' + risks.map(node =>
       node.question + ' → ' + next.nodes.find(item => item.id === node.id).answer).join('\n'))) {
@@ -129,14 +148,27 @@ export function Studio({ previous, previousBrief }) {
     try { localStorage.setItem(key, JSON.stringify(next)); }
     catch { setError('Browser storage full. Download your game before leaving.'); }
     if (game && (!batch || batch.steps === 0)) setPast(items => [...items.slice(-15), game]);
-    if (starting) {
+    if (action?.type === 'aspect') {
+      switchAspect(action.aspect);
+      const first = next.nodes.find(node => node.aspect === action.aspect);
+      if (first) setOpen({ [first.id]: true });
+    } else if (action?.type === 'foundations' || starting) {
+      switchAspect('Game');
       setPaused(null);
-      setOpen({ d0: true });
+      setOpen({ [next.nodes[0].id]: true });
       setZoom(null);
     }
-    else if (pending?.id) setOpen(old => ({ ...old, [pending.id]: true }));
+    else if (action?.id) {
+      const target = active.find(node => node.id === action.id);
+      const follow = target?.foundation && action.answer && next.nodes.find(node => node.foundation && (!node.answer || node.review));
+      if (follow) {
+        setZoom(null);
+        setOpen({ [follow.id]: true });
+        requestAnimationFrame(() => document.getElementById('row-' + follow.id)?.focus());
+      } else setOpen(old => ({ ...old, [action.id]: true }));
+    }
     setGame(next);
-    if (!pending?.id) setMessage('');
+    if (['chat', 'start'].includes(action?.type)) setMessage('');
     setStarting(false);
     if (batch) setBatch({ ...batch, steps: batch.steps + 1 });
     finish(!!batch);
@@ -144,6 +176,7 @@ export function Studio({ previous, previousBrief }) {
 
   async function develop(action) {
     if (pending) return;
+    action = { aspect: starting || action.type === 'convert' ? 'Game' : aspect, ...action };
     const project = current ?? { brief: action.message, nodes: [], history: [], modules: [] };
     const evidence = project.studies?.[action.id];
     if (evidence?.results && action.type !== 'study') {
@@ -161,9 +194,9 @@ export function Studio({ previous, previousBrief }) {
       const response = await aiFetch({
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ kind: 'studio', engine: action.engine ?? (current ? current.engine ?? 'canvas' : engine), brief: project.brief, modules: project.modules, action,
-          decisions: [...new Set([...active, ...branch])].map(({ id, question, answer, parent, risk, options }) =>
-            ({ id, question, answer, parent, risk, options: options.map(item => item.name) })),
-          history: project.history.slice(-3) }),
+          decisions: [...new Set([...active, ...branch])].map(({ id, question, answer, parent, risk, options, aspect, foundation, links, review }) =>
+            ({ id, question, answer, parent, risk, aspect: aspect ?? "Game", foundation, links, review, options: options.map(item => item.name) })),
+          history: project.history.filter(entry => aspectOf(entry) === action.aspect).slice(-3) }),
       });
       if (!response.ok) throw new Error(({
         401: 'OpenAI rejected the key. Run npm run key:setup.', 402: 'OpenAI credit exhausted.',
@@ -179,8 +212,8 @@ export function Studio({ previous, previousBrief }) {
         return;
       }
       const next = revise(project, graph, action);
-      if (graph.modules.length) setCandidate(next);
-      else accept(next);
+      if (next.modules !== project.modules) setCandidate(next);
+      else accept(next, action);
     } catch (err) {
       if (controller.signal.aborted) return;
       setError(err.message);
@@ -200,7 +233,7 @@ export function Studio({ previous, previousBrief }) {
     if (critical || done || batch.steps >= 6) {
       setBatch(null);
       setPaused(done ? null : { root: batch.root, critical: critical?.id });
-      setNotice(critical ? 'Your call · ' + critical.question + ' This decision is hard to reverse.'
+      setNotice(critical?.review ? 'A linked decision changed. Review this answer before continuing.' : critical ? 'Your call · ' + critical.question + ' This decision is hard to reverse.'
         : done ? 'All open choices in this branch are resolved.' : 'Six decisions completed. Review the branch before continuing.');
       if (critical) focusBranch(critical.id);
       return;
@@ -218,13 +251,13 @@ export function Studio({ previous, previousBrief }) {
   }
 
   function select(node, answer) {
-    if (!answer || pending || node.answer === answer) return;
+    if (!answer || pending || (!node.review && node.answer === answer)) return;
     const hidden = node.answer && node.answer !== answer && active.some(child => child.parent === node.id + '/' + node.answer);
     if (hidden && !window.confirm('Switch this branch? Its follow-ups will be set aside. You can undo this revision.')) return;
     develop({ type: 'choose', id: node.id, answer, message: node.question + ' → ' + answer });
   }
 
-  const stage = pending?.type === 'study' ? 'Comparing trade-offs…' : candidate ? 'Checking the first frame…' : preview?.building ? 'Building the game…'
+  const stage = pending?.type === 'artefact' ? 'Drafting artefact…' : pending?.type === 'study' ? 'Comparing trade-offs…' : candidate ? 'Checking the first frame…' : preview?.building ? 'Building the game…'
     : batch ? 'Delegating · ' + (batch.steps + 1) + ' of up to 6…'
     : pending?.type === 'choose' ? 'Applying your choice…' : 'Mapping decisions…';
   function stop() { request.current?.abort(); finish(); }
@@ -240,7 +273,7 @@ export function Studio({ previous, previousBrief }) {
   }
 
   function tree(parent = null) {
-    const rows = !parent && focused ? [focused] : active.filter(node => node.parent === parent);
+    const rows = !parent && focused ? [focused] : active.filter(node => node.parent === parent && aspectOf(node) === aspect);
     return <ul>{rows.map(node => {
       const changing = pending?.id === node.id;
       const expanded = changing || !!open[node.id];
@@ -274,12 +307,14 @@ export function Studio({ previous, previousBrief }) {
               else document.getElementById('row-' + node.parent?.split('/')[0])?.focus();
             }
           }}>
-          <Arrow /><span><strong>{node.question}</strong>{selected && ' · ' + selected}</span>
-          {changing ? <small className="needs-you">Updating…</small> : <small className={selected ? '' : 'needs-you'}>{node.answer ? count ? count + ' more' : node.delegated ? 'Delegated' : 'Chosen' : selected ? 'AI default' : 'Your call'}</small>}
+          <Arrow /><span>{node.foundation && <small className="foundation">{node.foundation}</small>}<strong>{node.question}</strong>{selected && ' · ' + selected}</span>
+          {node.review && !changing ? <small className="needs-you">Review</small> : changing ? <small className="needs-you">Updating…</small> : <small className={selected ? '' : 'needs-you'}>{node.answer ? count ? count + ' more' : node.delegated ? 'Delegated' : 'Chosen' : selected ? 'AI default' : 'Your call'}</small>}
         </button>
         </div>
         {expanded && <div className="plan-branch">
-          <div className="option-list detailed" aria-busy={changing} onKeyDown={event => {
+          {node.review && <p role="status">A linked decision changed. Pick an option to confirm or revise this choice.</p>}
+          {!node.answer && <p><Sparkles /> {node.rationale}</p>}
+          <div className="option-list detailed"  aria-busy={changing} onKeyDown={event => {
             const options = [...event.currentTarget.querySelectorAll('button')];
             if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
               event.preventDefault();
@@ -311,7 +346,7 @@ export function Studio({ previous, previousBrief }) {
           {changing && progress()}
           {studyId === node.id && current.studies?.[node.id] && <Study node={node} study={current.studies[node.id]}
             record={study => saveStudy(node.id, study)} refresh={() => gather(node)} disabled={!!pending} />}
-          {!node.answer && <p><Sparkles /> {node.rationale}</p>}
+          <Connections item={node} project={current} jump={jump} busy={!!pending} save={accept} />
           {node.answer && <button className="next" disabled={!!pending} onClick={() =>
             develop({ type: 'deepen', id: node.id, message: 'Find another decision under ' + node.question + ' → ' + selected })}>Explore further</button>}
           {!!count && tree(branch)}
@@ -332,9 +367,11 @@ export function Studio({ previous, previousBrief }) {
       <section>
         <h1 id="game-title" tabIndex={-1}>{current?.title ?? preview?.title ?? 'What game are you imagining?'}</h1>
         {starting && !pending && <p>Describe the experience you want. Start with as little as a single idea.</p>}
-        {current && !focused && <details><summary>Game chat · {current.history.length}</summary>
-          {current.history.map((item, i) => <div key={i}><strong>{item.request}</strong><p>{item.reply}</p></div>)}</details>}
-        {current && !focused && !pending && <p>{current.history.at(-1).reply}</p>}
+        {current && <ProjectTools project={current} aspect={aspect} select={switchAspect} develop={develop}
+          busy={!!pending || !!batch} save={accept} download={saveFile} jump={jump} />}
+        {current && !focused && <details><summary>{aspect} chat · {history.length}</summary>
+          {history.map((item, i) => <div key={i}><strong>{item.request}</strong><p>{item.reply}</p></div>)}</details>}
+        {current && !focused && !pending && <p>{history.at(-1)?.reply}</p>}
         <form className="game-chat" onSubmit={event => {
           event.preventDefault();
           if (!message.trim() || pending) return;
@@ -347,9 +384,9 @@ export function Studio({ previous, previousBrief }) {
               <label key={id}><input type="radio" className="visually-hidden" checked={engine === id}
                 disabled={!!pending} onChange={() => setEngine(id)} name="engine" /><span>{title}</span></label>)}
           </fieldset>}
-          <textarea autoFocus aria-label={starting ? 'Game idea' : 'Game chat'} rows={starting ? 4 : focused ? 1 : 2} disabled={!!pending}
+          <textarea autoFocus aria-label={starting ? 'Game idea' : aspect + ' chat'} rows={starting ? 4 : focused ? 1 : 2} disabled={!!pending}
             value={message} maxLength={2000} onChange={event => setMessage(event.target.value)}
-            placeholder={starting ? 'What should it feel like to play?' : 'Ask a question or change the game…'}
+            placeholder={starting ? 'What should it feel like to play?' : aspect === 'Game' ? 'Ask a question or change the game…' : 'Discuss ' + aspect + '…'}
             onKeyDown={event => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault(); event.currentTarget.form.requestSubmit();
@@ -374,6 +411,7 @@ export function Studio({ previous, previousBrief }) {
             <button className="quiet" disabled={!!pending || !past.length} onClick={() => {
               const prior = past.at(-1);
               localStorage.setItem(key, JSON.stringify(prior));
+              if (!aspects(prior).includes(aspect)) switchAspect('Game');
               setGame(prior); setPaused(null); setNotice(''); setZoom(null); setStudyId(null); setPast(past.slice(0, -1)); setError('');
             }}><Undo2 /> Undo revision</button>
             <button className="quiet" onClick={() => saveFile('project.json', JSON.stringify(current, null, 2), 'application/json')}>Export project</button>
@@ -385,7 +423,7 @@ export function Studio({ previous, previousBrief }) {
             </span>)}
           </nav>}
           {notice && <p className="branch-notice" role="status">{notice}</p>}
-          {canResume && !pending && <button className="quiet" onClick={() => delegate(resumeRoot)}>
+          {canResume && aspectOf(resumeRoot) === aspect && !pending && <button className="quiet" onClick={() => delegate(resumeRoot)}>
             <GitBranch /> Resume delegation · {resumeRoot.question}
           </button>}
           {tree()}
@@ -402,7 +440,7 @@ export function Studio({ previous, previousBrief }) {
             }}><option value="canvas">2D Canvas</option><option value="three">3D Three.js</option></select>}
           {pending && <small className="revision-line"><LoaderCircle aria-hidden="true" /> {stage}</small>}
         </div>
-        {view ? <Player key={view.history.length} game={view} result={state => {
+        {view ? <Player key={view.build ?? 0} game={view} result={state => {
           if (state === 'ready' && candidate) accept(candidate);
           if (state !== 'ready') {
             setError(state === 'no-webgl' ? 'This browser needs WebGL 2 for 3D games.' : state === 'unavailable'

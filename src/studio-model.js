@@ -3,6 +3,31 @@ export function activeDecisions(project, parent = null) {
     [node, ...activeDecisions(project, node.id + '/' + node.answer)]);
 }
 
+export const aspectOf = node => node?.aspect ?? 'Game';
+export const aspects = project => [...new Set(['Game', ...project.nodes.map(aspectOf)])];
+
+function validLinks(links, active, self) {
+  const ids = new Set(active.map(item => item.id));
+  ids.delete(self);
+  return (links ?? []).filter(link => ids.delete(link.id));
+}
+
+// A changed answer can affect siblings, other aspects and archived paths.
+// Walk the reverse edges once, even when two questions influence each other.
+function invalidate(nodes, changed, artefacts) {
+  const affected = new Set(changed);
+  for (const id of affected) {
+    for (const node of nodes) {
+      if (affected.has(node.id)) continue;
+      if (node.links?.some(link => link.id === id) || (node.parent?.split('/')[0] === id && !changed.has(id))) {
+        node.review = true;
+        affected.add(node.id);
+      }
+    }
+  }
+  return artefacts.map(doc => doc.links.some(link => affected.has(link.id)) ? { ...doc, review: true } : doc);
+}
+
 function choose(node, answer) {
   node.answer = answer;
   if (!node.options.some(option => option.name === answer)) {
@@ -11,6 +36,9 @@ function choose(node, answer) {
 }
 
 export function revise(previous, graph, action) {
+  const aspect = action.aspect ?? 'Game';
+  const planning = aspect !== 'Game' || ['foundations','artefact','aspect'].includes(action.type);
+  if (planning) graph = { ...graph, modules: [], controls: '', engine: previous.engine, edits: [] };
   const engine = graph.engine ?? previous.engine ?? 'canvas';
   const switching = previous.modules.length && engine !== (previous.engine ?? 'canvas');
   if (switching && action.type !== 'convert') throw new Error('Choose a renderer explicitly before converting the game.');
@@ -19,30 +47,77 @@ export function revise(previous, graph, action) {
   if (!modules.size) throw new Error('No playable version arrived. Try again.');
   const nodes = previous.nodes.map(node => ({ ...node }));
   const active = activeDecisions(previous);
+  const changed = new Set();
   const target = nodes.find(node => node.id === action.id);
-  if (action.type === 'delegate' && (!target || target.answer || target.risk !== 'reversible' ||
+  if (target && aspectOf(target) !== aspect) throw new Error('This decision belongs to a different aspect.');
+  if (action.type === 'delegate' && (!target || target.review || target.answer || target.risk !== 'reversible' ||
       action.answer !== target.options[0].name || graph.edits.length)) {
     throw new Error('Delegation paused. This change needs review.');
   }
   if (target && action.answer) {
+    if (target.answer !== action.answer) changed.add(target.id);
+    target.review = false;
     choose(target, action.answer);
     target.delegated = action.type === 'delegate';
   }
-  for (const edit of graph.edits) {
+  // Only a general chat instruction can propose answers beyond its target.
+  for (const edit of action.type === 'chat' ? graph.edits : []) {
     const node = nodes.find(item => item.id === edit.id);
-    if (!node || node === target || !active.some(item => item.id === node.id)) continue;
+    if (!node || aspectOf(node) !== aspect || node === target || !active.some(item => item.id === node.id)) continue;
     if (edit.answer.trim()) {
+      if (node.answer !== edit.answer) changed.add(node.id);
       choose(node, edit.answer);
       node.delegated = false;
     }
   }
   const parent = target ? target.id + '/' + target.answer : null;
+  // Hidden descendants no longer supply usable answers to the active graph.
+  const visible = activeDecisions({ nodes });
+  for (const old of active) if (!visible.some(item => item.id === old.id)) changed.add(old.id);
+  const artefacts = invalidate(nodes, changed, previous.artefacts ?? []);
+  if (action.type === 'artefact') {
+    if (!graph.body?.trim()) throw new Error('The draft was empty. Try again.');
+    artefacts.push({ title: graph.title, body: graph.body, reply: graph.reply, aspect, links: validLinks(graph.links, visible) });
+  }
+  for (const { id, decision } of graph.reframes ?? []) {
+    const node = visible.find(item => item.id === id);
+    if (!target || !node || node.answer || aspectOf(node) !== aspect || action.type === 'delegate') continue;
+    Object.assign(node, decision, {
+      risk: node.foundation ? 'critical' : decision.risk, review: false,
+      links: validLinks([...(node.links ?? []), ...decision.links], visible, id),
+    });
+  }
+  const foundation = ['start', 'foundations'].includes(action.type);
+  const added = [];
   for (const item of graph.nodes) {
-    if (nodes.some(node => node.parent === parent && node.question === item.question)) continue;
-    nodes.push({ ...item, id: 'd' + nodes.length, parent, answer: null });
+    if (!foundation && nodes.some(node => aspectOf(node) === aspect && node.parent === parent && node.question === item.question)) continue;
+    const id = 'd' + nodes.length;
+    const links = validLinks(item.links, visible, id);
+    if (foundation && added.length) links.push({ id: added.at(-1).id,
+      why: added.length === 1 ? 'The intended experience determines what belongs in the first release.' : 'The agreed scope sets the build requirements.' });
+    const node = { ...item, id, aspect, links, parent, answer: null };
+    if (foundation) {
+      node.foundation = ['Vision', 'Scope', 'Implementation'][added.length];
+      node.risk = 'critical';
+    }
+    nodes.push(node);
+    added.push(node);
+  }
+  if (foundation) {
+    nodes.unshift(...nodes.splice(previous.nodes.length));
+    // Older projects already have mechanics. Attach them to the new direction
+    // without moving them or replacing their saved answers.
+    for (const node of nodes.slice(added.length)) {
+      if (!node.parent && aspectOf(node) === 'Game') {
+        node.links = [...(node.links ?? []), { id: added[1].id, why: 'Check this feature against the agreed scope.' }];
+      }
+    }
   }
   // Advice and numeric results depend on the exact game version.
-  return { ...previous, studies: graph.modules.length || action.answer || graph.edits.length ? {} : previous.studies, engine, title: previous.title || graph.title, nodes, modules: [...modules.values()],
+  const studies = graph.modules.length || action.answer || graph.edits.length ? {} : previous.studies;
+  return { ...previous, artefacts, studies, engine, title: previous.title || graph.title, nodes,
+    modules: graph.modules.length ? [...modules.values()] : previous.modules,
+    build: (previous.build ?? 0) + Number(!!graph.modules.length),
     controls: graph.controls || previous.controls,
-    history: [...previous.history, { request: action.message, reply: graph.reply }] };
+    history: [...previous.history, { aspect, request: action.message, reply: graph.reply }] };
 }

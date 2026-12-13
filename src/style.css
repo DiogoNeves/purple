@@ -393,3 +393,12 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--s
 .study > div { margin-bottom: 14px; }
 .studio .study p { margin: 6px 0; }
 .study pre { white-space: pre-wrap; font-size: .82rem; overflow-wrap: anywhere; }
+.studio .branch-tools { align-items: center; }
+.studio .branch-tools .aspect-switch { margin: 0; }
+.studio .foundation { display: block; color: var(--purple); font-weight: 600; }
+.studio .connections { margin: 8px 0; }
+.studio .connections > div { display: grid; justify-items: start; margin: 8px 0; }
+.studio .connections .quiet { text-align: left; color: var(--purple); }
+.studio .connections select { max-width: 100%; }
+.studio .artefact { max-height: none; }
+.studio .artefact textarea { width: 100%; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }

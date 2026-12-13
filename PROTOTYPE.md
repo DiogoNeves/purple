@@ -15,6 +15,12 @@ Purple is a way to make and test decisions while developing a project. Use this 
 
 Open the local development app at http://127.0.0.1:4173/ and describe a game. There is no genre picker. GPT-6.1 Terra streams the first design questions and writes a playable prototype. A reversible answer can start as an AI default. A critical decision stays open even when the prototype needs a provisional rule to run.
 
+Start with **Vision**, **Scope** and **Implementation**. The first playable draft is a hypothesis. On older projects use **Define vision, scope and implementation** to add this interview without rebuilding. An answer can change how the next question is asked.
+
+**Connections** shows what a decision depends on and which choices it influences. Follow a link across branches, or add a dependency yourself. Review flags preserve earlier answers when assumptions change. Pick the same answer to confirm it or choose a different one.
+
+Use **+ Aspect** to open another line of questions, such as Marketing. **+ Artefact** creates a Markdown draft in the selected aspect. Save edits before switching aspects. Download individual drafts or export the entire project including dependencies and drafts. Only the Game aspect changes playable code.
+
 Choose an answer or type your own. Each revision sends the active decisions, brief, current game modules, requested change and recent chat to OpenAI. New questions appear beneath the choice that prompted them. **Explore further** asks for another layer. Use chat for cross-cutting changes. **Undo revision** keeps up to 16 prior snapshots in this session. The browser saves one current studio game locally. **Export project** downloads its decisions, history and code as JSON. **Download HTML** saves the playable build.
 
 Click a bullet to focus a decision. Use the path to return, or use Command/Alt with period and comma on a row. **Delegate branch** follows reversible defaults, including newly opened questions. It pauses for a human at an unanswered critical decision. **Resume delegation** returns to the original branch. Review after six steps per batch. Each step can cost an AI request. Undo restores the state before that batch.

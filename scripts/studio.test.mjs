@@ -92,3 +92,62 @@ test('studio request pins the chosen engine and allows alternatives', () => {
   assert.deepEqual(request.text.format.schema.properties.engine.enum, ['three']);
   assert.equal(request.text.format.schema.properties.nodes.items.properties.options.maxItems, 4);
 });
+
+const foundations = ['Promise', 'First release', 'How to build'].map(question => ({
+  ...decision(question), risk: 'reversible', links: [],
+}));
+const interview = revise(root, { nodes: foundations }, { type: 'foundations' });
+const empty = { nodes: [], modules: [], edits: [] };
+test('interviews add three human decisions before legacy mechanics without replacing the game', () => {
+  const questions = studioRequest({ brief: 'Glide', action: { type: 'start' } }).text.format.schema.properties.nodes;
+  assert.equal(questions.minItems, 3);
+  assert.equal(questions.maxItems, 3);
+  assert.deepEqual(interview.nodes.map(node => node.foundation), ['Vision','Scope','Implementation',undefined]);
+  assert.ok(interview.nodes.slice(0,3).every(node => !node.answer && node.risk === 'critical'));
+  assert.equal(interview.nodes[3].id, 'd0');
+  assert.equal(interview.nodes[3].links[0].id, 'd2');
+  assert.equal(interview.modules, root.modules);
+});
+
+test('a vision answer can refine open scope without replacing an existing commitment', () => {
+  const next = revise(interview, { ...empty, reframes: [
+    { id: 'd2', decision: { ...foundations[1], question: 'Which islands?' } },
+    { id: 'd1', decision: foundations[2] },
+  ], edits: [{ id:'d3', answer:'B' }] }, { type: 'choose', id:'d1', answer:'A' });
+  assert.equal(next.nodes[0].question,'Promise');
+  assert.equal(next.nodes[1].question,'Which islands?');
+  assert.equal(next.nodes[1].risk,'critical');
+  assert.equal(next.nodes[1].links[0].id,'d1');
+  assert.equal(next.nodes[2].answer,null);
+  assert.equal(next.nodes[2].review,true);
+  assert.equal(interview.nodes[1].question,'First release');
+});
+
+test('aspect links propagate review across cycles and preserve drafts and the running build', () => {
+  const aspect = 'Marketing';
+  const linked = revise(root, { ...patch('Audience'), nodes: [{ ...decision('Audience'),
+    links: [{ id:'d0' }, { id:'d0' }, { id:'unknown' }] }], modules:[{id:'logic',code:'unwanted'}] },
+    { type:'aspect', aspect });
+  assert.deepEqual(linked.nodes[1].links,[{id:'d0'}]);
+  const chosen = revise(linked,empty,{type:'choose',aspect,id:'d1',answer:'B'});
+  const draft = revise(chosen,{nodes:[], title:'Pitch',body:'Fly', links:[{id:'d1'}]}, {type:'artefact',aspect});
+  draft.nodes[0].links = [{id:'d1'}];
+  const next = revise(draft, empty, {type:'choose',id:'d0',answer:'A'});
+  assert.equal(next.nodes[1].answer,'B');
+  assert.equal(next.nodes[1].review,true);
+  assert.equal(nextDelegated(next.nodes,'d1').critical.id,'d1');
+  assert.equal(next.artefacts[0].review,true);
+  assert.equal(next.artefacts[0].body,'Fly');
+  assert.equal(draft.artefacts[0].review,undefined);
+  assert.equal(next.modules,root.modules);
+  assert.equal(next.build,root.build);
+  assert.ok(!next.nodes[0].review);
+  assert.throws(()=>revise(next,empty,{type:'choose',aspect,id:'d0',answer:'B'}),/different aspect/);
+});
+
+test('a hidden branch invalidates linked questions in other aspects', () => {
+  const a = revise(root,patch('Course'),{id:'d0',answer:'A'});
+  const linked = revise(a,{nodes:[{ ...decision('Launch'),links:[{id:'d1'}] }]},{type:'aspect',aspect:'Marketing'});
+  const b = revise(linked,empty,{id:'d0',answer:'B'});
+  assert.equal(activeDecisions(b).at(-1).review,true);
+});
