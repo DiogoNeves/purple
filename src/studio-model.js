@@ -28,6 +28,21 @@ function invalidate(nodes, changed, artefacts) {
   return artefacts.map(doc => doc.links.some(link => affected.has(link.id)) ? { ...doc, review: true } : doc);
 }
 
+export function switchImpact(project, target, answer) {
+  const before = activeDecisions(project);
+  const nodes = project.nodes.map(node => node.id === target.id ? {...node, answer} : {...node});
+  const after = activeDecisions({nodes});
+  const oldIds = new Set(before.map(n => n.id));
+  const newIds = new Set(after.map(n => n.id));
+  const paused = before.filter(n => !newIds.has(n.id));
+  const restored = after.filter(n => !oldIds.has(n.id));
+  const changed = new Set([target.id, ...paused.map(n => n.id)]);
+  const docs = invalidate(nodes, changed, project.artefacts ?? []);
+  const review = after.filter(n => n.review && !project.nodes.find(old => old.id === n.id)?.review);
+  const kept = after.filter(n => n.id !== target.id && oldIds.has(n.id) && n.answer && !n.review);
+  return { paused, restored, kept, review, drafts: docs.filter((doc,i) => doc !== project.artefacts[i]) };
+}
+
 function choose(node, answer) {
   node.answer = answer;
   if (!node.options.some(option => option.name === answer)) {
@@ -112,6 +127,20 @@ export function revise(previous, graph, action) {
         node.links = [...(node.links ?? []), { id: added[1].id, why: 'Check this feature against the agreed scope.' }];
       }
     }
+  }
+  if (action.type === 'start') {
+    const quotes = new Set();
+    const facts = [];
+    for (const item of graph.commitments ?? []) {
+      const quote = item.answer?.trim();
+      if (!quote || !previous.brief.includes(quote) || quotes.has(quote.toLowerCase())) continue;
+      quotes.add(quote.toLowerCase());
+      const node = { ...item, id: 'd' + (nodes.length + facts.length), parent: null, aspect,
+        fromBrief: quote, links: [] };
+      choose(node, quote);
+      facts.push(node);
+    }
+    nodes.unshift(...facts);
   }
   // Advice and numeric results depend on the exact game version.
   const studies = graph.modules.length || action.answer || graph.edits.length ? {} : previous.studies;

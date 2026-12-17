@@ -151,3 +151,35 @@ test('a hidden branch invalidates linked questions in other aspects', () => {
   const b = revise(linked,empty,{id:'d0',answer:'B'});
   assert.equal(activeDecisions(b).at(-1).review,true);
 });
+
+import { switchImpact } from '../src/studio-model.js';
+
+test('only explicit brief excerpts become editable commitments, with stable distinct IDs',()=>{
+  const game=revise({brief:'a pixel art platformer',modules:[],nodes:[],history:[]},
+    {title:'Game',edits:[],modules:root.modules,nodes:foundations,commitments:[
+      {...decision('Style?'),answer:'pixel art'}, {...decision('Style again?'),answer:'pixel art'},
+      {...decision('Players?'),answer:'solo'}]}, {type:'start'});
+  assert.equal(game.nodes.length,4);
+  assert.equal(game.nodes[0].answer,'pixel art');
+  assert.equal(game.nodes[0].fromBrief,'pixel art');
+  assert.equal(new Set(game.nodes.map(n=>n.id)).size,4);
+  const next=revise(game,patch('More'),{type:'choose',id:game.nodes[0].id,answer:'B'});
+  assert.equal(next.nodes[0].answer,'B');
+  assert.equal(next.nodes.at(-1).parent,game.nodes[0].id+'/B');
+});
+
+test('switch preview predicts paused, restored, linked, and unaffected work without changing the project',()=>{
+  const a=revise(root,patch('A detail'),{id:'d0',answer:'A'});
+  const b=revise(a,patch('B detail'),{id:'d0',answer:'B'});
+  b.nodes.push({...decision('Mood'),id:'m',parent:null,answer:'A'},
+    {...decision('Platform'),id:'p',parent:null,answer:'B',links:[{id:'d2'}]});
+  b.artefacts=[{title:'Store page',links:[{id:'p'}]}];
+  const snapshot=structuredClone(b);
+  const impact=switchImpact(b,b.nodes[0],'A');
+  assert.deepEqual(impact.paused.map(n=>n.question),['B detail']);
+  assert.deepEqual(impact.restored.map(n=>n.question),['A detail']);
+  assert.deepEqual(impact.review.map(n=>n.question),['Platform']);
+  assert.deepEqual(impact.kept.map(n=>n.question),['Mood']);
+  assert.equal(impact.drafts[0].title,'Store page');
+  assert.deepEqual(b,snapshot);
+});

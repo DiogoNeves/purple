@@ -91,3 +91,11 @@ For generated games, type a specific follow-up under an answered decision. In Pu
 - Returning players keep a private random code. Anyone with that code can access the profile. There is no email recovery. The server stores a hash, display name, best result and latest allowed checkpoint. Rankings trust the client. The sample host limits profiles to 1,000 and writes to 60 requests per minute per connecting address. Review abuse controls, retention and backups before wider use.
 
 Run `npm run build`, `node --test scripts/*.test.mjs` and `node scripts/release-check.mjs` with Playwright Chromium installed. The last check uses loopback and temporary data.
+
+## Try an alternative
+
+New game briefs can produce editable answers marked **Brief**. The model proposes them and Purple checks that the text occurs in the brief. Check the interpretation, especially when you mention several alternatives.
+
+Hover over a question or tab into it to reveal Go deeper, Trade-offs, Play experiment, Delegate branch and Connections. Touch layouts expose the controls directly. Go deeper appears after answering. Use Escape to dismiss a tool. Trade-offs previews the effects on existing choices. A separate AI action can propose a simulation.
+
+In Remix Starfall, open Play experiment on flight length. Switch between A and B in the preview. End experiment leaves the saved design unchanged. Use this version previews any affected choices before switching. Generated games build alternatives on request. Trial builds are temporary and each switch restarts play.

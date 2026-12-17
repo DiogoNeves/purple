@@ -235,3 +235,13 @@ The fixed chase camera and a short course make the jumps reproducible. This pres
 A game can have a short first run and still need persistent decisions about the next one. Keep a Publish view alongside Design. The creator chooses solo, guests or returning players, score visibility, ranking and the integer fields carried across checkpoints. Show the effective choices beside a temporary preview. Keep inactive settings in the project. A focused follow-up can request a specific detail without changing game code.
 
 Ship a static HTML file for local play. Shared scores or cross-device profiles require a separate Node export with a persistent file. The host owns identity and storage. Game code stays inside a sandboxed worker and receives only selected checkpoint values. Scores are self-reported and suitable for casual games. A private player code trades recovery and moderation features for a small deployment with no mail service. No game export needs a model key.
+
+## 0030 — Show the consequences of a decision before applying it
+
+**Accepted · 2026-12-17**
+
+A detailed game brief can already contain settled decisions. Show explicit excerpts as editable answers and start the interview on the first unresolved question. Show a pending answer immediately and stream its follow-ups in place. Keep the saved project unchanged until generation and first-frame checks succeed.
+
+Offer branch tools on hover, keyboard focus and touch. Preview the impact on known branches and linked drafts before switching. Play variants from the same saved project. Keep trial builds in memory and adopt the selected build only on request. Starfall can do this locally. A generated alternative can cost one model request and starts a new run. The preview cannot predict new dependencies the next generation may introduce.
+
+Keep release choices on compact rows where they fit. Preserve touch targets and wrap controls on small screens.

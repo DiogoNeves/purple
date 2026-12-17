@@ -1,3 +1,5 @@
+import { revise } from './studio-model.js';
+
 // This module is shipped as editable game source, just like a generated game.
 export function starfall() {
   return {
@@ -113,8 +115,9 @@ const decisions = [
 
 export function editStarter(game,node,answer) {
   if (!game.starter || !decisions.some(d=>d.id===node.id && d.options.some(o=>o.name===answer))) return;
-  const nodes = game.nodes.map(n=>n.id===node.id?{...n,answer}:n);
-  return {...game,nodes,build:game.build+1,modules:flight(nodes),studies:{}};
+  const next = revise(game,{nodes:[],modules:[],edits:[],reply:answer},
+    {type:'choose',id:node.id,answer,message:node.question});
+  return {...next,starter:true,build:game.build+1,modules:flight(next.nodes)};
 }
 
 function flight(nodes) {

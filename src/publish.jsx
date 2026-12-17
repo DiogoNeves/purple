@@ -4,11 +4,11 @@ import { rulesFor, releaseDocument } from './release';
 import { nodeGame } from './score-host';
 
 function Choice({ id, question, value, pick, options }) {
-  return <fieldset id={id} className="release-choice">
-    <legend>{question}</legend>
+  return <div id={id} role="group" aria-label={question} className="release-choice">
+    <strong>{question}</strong><div>
     {options.map(([key,label]) => <button type="button" key={label} aria-pressed={key===value}
       onClick={() => pick(key)}>{key===value && <Check/>}{label}</button>)}
-  </fieldset>;
+  </div></div>;
 }
 
 export function Publish({game, save, html, download, integrate}) {
@@ -25,7 +25,7 @@ export function Publish({game, save, html, download, integrate}) {
   const unused = r.fields.filter(k=>!new RegExp('\\b'+k+'\\b').test(code));
   const missing = !finish || (r.fields.length>0 && !saves) || !!unused.length;
   return <section className="publish">
-    <p>Choose what happens between runs. Playtest with temporary data before you export.</p>
+
     <form className="own-choice" onSubmit={e => {
       e.preventDefault();
       const title=e.currentTarget.elements.title.value.trim();
@@ -38,15 +38,15 @@ export function Publish({game, save, html, download, integrate}) {
     <div className="nested">
       <Choice id="scoring" question="Track scores?" value={r.scores} pick={pick('scores')} options={[[true,r.profiles?'Keep records':r.named?'Leaderboard':'Personal best'],[false,'No scores']]}/>
       {r.scores && <div className="nested">
-        {r.named && <Choice question={r.profiles?'Who sees each record?':'Who can see the leaderboard?'} value={r.online} pick={pick('online')} options={[[false,r.profiles?'Only the player':'This device'],[true,'Everyone online']]}/>}
-        <Choice question="Which result counts?" value={r.winsOnly} pick={pick('winsOnly')} options={[[false,'Every run'],[true,'Wins only']]}/>
+        {r.named && <Choice question={r.profiles?'Who sees each record?':'Leaderboard visibility'} value={r.online} pick={pick('online')} options={[[false,r.profiles?'Only the player':'This device'],[true,'Everyone online']]}/>}
+        <Choice question="Count which runs?" value={r.winsOnly} pick={pick('winsOnly')} options={[[false,'Every run'],[true,'Wins only']]}/>
         <Choice question="What beats a record?" value={r.lower} pick={pick('lower')} options={[[false,'Higher score'],[true,'Lower score']]}/>
         {r.named && (!r.profiles || r.online) && <Choice question="How many places?" value={r.limit} pick={pick('limit')} options={[[5,'Top 5'],[10,'Top 10']]}/>}
       </div>}
     </div>
-    {!r.profiles && <Choice id="saving" question="Keep local data after a reload?" value={r.persistent} pick={pick('persist')} options={[[true,'Save locally'],[false,'Nothing']]}/>}
+    {!r.profiles && <Choice id="saving" question="After a reload" value={r.persistent} pick={pick('persist')} options={[[true,'Save locally'],[false,'Clear local data']]}/>}
     {r.persistent && <div className="nested">
-      <Choice id={r.profiles?"saving":undefined} question="Can players continue a run?" value={game.release?.checkpoint!==false} pick={pick('checkpoint')} options={[[true,'Last checkpoint'],[false,'Start fresh']]}/>
+      <Choice id={r.profiles?"saving":undefined} question="Resume a run?" value={game.release?.checkpoint!==false} pick={pick('checkpoint')} options={[[true,'Last checkpoint'],[false,'Start fresh']]}/>
       {game.release?.checkpoint!==false && <div className="nested">
         <strong>What goes in a checkpoint?</strong>
         <p>Unchecked values reset on Continue. A finished run clears its checkpoint.</p>

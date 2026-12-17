@@ -54,7 +54,8 @@ export async function* planEvents(body, game = false, studio = false) {
       if (!partial?.title) continue;
       const preview = {
         title: partial.title,
-        ...(studio && { building: !!partial.modules }),
+        ...(studio && { building: !!partial.modules,
+          commitments: (partial.commitments ?? []).filter(item=>item.answer).map(item=>item.answer) }),
         nodes: game ? (partial.nodes ?? []).filter(item => item.key) : (partial.nodes ?? []).filter(node => node.question).map(node => ({
           question: node.question,
           options: (node.options ?? []).filter(option => option.name).map(option => option.name),
@@ -121,6 +122,8 @@ export function studioRequest({ brief, decisions, modules, action, history, engi
   const document = action.type === 'artefact';
   const planningOnly = action.type === 'foundations' || action.type === 'aspect' || (action.aspect && action.aspect !== 'Game');
   const fields = {
+    ...(action.type === 'start' && { commitments: { type: 'array', maxItems: 6,
+      items: object({ answer: string, ...studioNode.properties }) } }),
     nodes: { type: 'array', minItems: foundation ? 3 : ['aspect','deepen'].includes(action.type) ? 1 : 0,
       maxItems: foundation ? 3 : 4, items: studioNode },
     reframes: { type: 'array', maxItems: 3, items: object({ id: string, decision: studioNode }) },
@@ -142,7 +145,7 @@ Build an original playable game from the brief, respecting the user's vision. Ne
 Design interlocking systems with meaningful player agency, consequences and progression appropriate to the brief. Provide a complete playable first loop with an interesting mastery challenge.
 Use the specified engine exactly. If auto, infer canvas or three from the brief. Use three for real 3D. Preserve the existing engine during revisions. For a conversion action rewrite ALL modules for the requested engine while preserving gameplay, choices and controls. Preserve working features and earlier choices on every revision.
 ${interview}
-${foundation ? foundations + ' Build a small playable hypothesis now. Describe what is provisional in the reply.' : ''}
+${foundation ? foundations + ' First extract commitments from the brief. Each answer MUST be a short exact contiguous quote from the brief expressing one explicit positive decision (e.g. 2D, pixel art, platformer). Never extract guesses, examples, alternatives, exclusions or tentative preferences. Include that quote as the first option and real alternatives with trade-offs. Use [] if none. Implement these answers and ask the three foundation questions only about remaining uncertainties. Build a small playable hypothesis now. Describe what is provisional in the reply.' : ''}
 On choose implement the selection including custom answers. Keep existing working code when a decision only sets direction. While foundations are open prioritise reframing the next one over adding detail. Use edits only for explicit changes in chat. Never edit decisions outside Game.
 On deepen ask one or two NEW specific follow-up questions under the selected answer about action.message. Go down to concrete values, boundary cases or individual fields. No code or edits until the user answers.
 When returning to an earlier answer, honour decisions saved under that branch and retire incompatible behavior from the old branch.

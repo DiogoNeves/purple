@@ -1,4 +1,5 @@
 import './studio.css';
+import { Actions, Consequences, TrialControls, Tradeoffs } from './decision-actions';
 import { starfall, editStarter } from './starfall';
 import { Publish, ReleaseSummary } from './publish';
 import { rulesFor, releaseDocument } from './release';
@@ -7,7 +8,7 @@ import { Study } from './study';
 import { descendants, lineage, nextDelegated } from './branch';
 import { Settings } from './settings';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Scale, GitBranch, Maximize2, LoaderCircle, ChevronDown, ChevronRight, Download, RotateCcw, Send, Sparkles, Undo2, Gamepad2, Rocket } from 'lucide-react';
+import { GitBranch, Maximize2, LoaderCircle, ChevronDown, ChevronRight, Download, RotateCcw, Send, Sparkles, Undo2, Gamepad2, Rocket } from 'lucide-react';
 import { ProjectTools, Connections } from './project-tools';
 import { activeDecisions, aspectOf, aspects, revise } from './studio-model';
 import { loadThree, playerDocument } from './studio-player';
@@ -77,24 +78,27 @@ export function Studio({ previous, previousBrief }) {
   const [error, setError] = useState('');
   const [aspect, setAspect] = useState('Game');
   const [zoom, setZoom] = useState(null);
-  const [studyId, setStudyId] = useState(null);
   const [batch, setBatch] = useState(null);
   const [paused, setPaused] = useState(null);
   const [notice, setNotice] = useState('');
   const request = useRef(null);
   const [prior] = useState(() => load('purple-plan-v1'));
   const current = starting ? null : game;
-  const view = candidate ?? current;
+  const [tool,setTool] = useState(null);
+  const [switching,setSwitching] = useState(null);
+  const [experiment,setExperiment] = useState(null);
+  const trial = experiment && experiment.project === current && !publishing && aspect === 'Game' ? experiment : null;
+  const view = trial ? trial.versions[trial.index] : candidate ?? current;
   const active = current ? activeDecisions(current) : [];
   useEffect(() => () => request.current?.abort(), []);
 
   const history = current?.history.filter(entry => aspectOf(entry) === aspect) ?? [];
   function switchAspect(name) {
+    setTool(null); setSwitching(null); setExperiment(null);
     setAspect(name);
     setZoom(null);
     setMessage('');
     setNotice('');
-    setStudyId(null);
   }
 
   function jump(node) {
@@ -108,13 +112,14 @@ export function Studio({ previous, previousBrief }) {
   const canResume = resumeRoot && (!paused.critical || active.some(node => node.id === paused.critical && node.answer && !node.review));
 
   function toggleBranch(node, expanded) {
+    if (expanded) setSwitching(null);
     setOpen(old => expanded
       ? { ...old, ...Object.fromEntries(descendants(active, node.id).map(child => [child.id, false])) }
       : { ...old, [node.id]: true });
   }
 
   function focusBranch(id) {
-    setZoom(id);
+    setZoom(id); setSwitching(null); if (!pending) setExperiment(null);
     if (!batch) setNotice('');
     if (id) setOpen(old => ({ ...old, [id]: true }));
     requestAnimationFrame(() => document.getElementById(id ? 'row-' + id : 'game-title')?.focus());
@@ -125,7 +130,7 @@ export function Studio({ previous, previousBrief }) {
     try { localStorage.setItem(key, JSON.stringify(next)); }
     catch { setError('Storage full. This comparison will only last until reload.'); }
     setGame(next);
-    setStudyId(id);
+    setTool({id,name:"compare"});
   }
 
   function gather(node) {
@@ -144,6 +149,7 @@ export function Studio({ previous, previousBrief }) {
   }
 
   function accept(next, action = pending) {
+    setError('');
     const risks = active.filter(node => {
       const answer = next.nodes.find(item => item.id === node.id)?.answer;
       return !starting && node.id !== action?.id && node.risk === 'critical' && answer && answer !== node.answer;
@@ -163,23 +169,26 @@ export function Studio({ previous, previousBrief }) {
     } else if (action?.type === 'foundations' || starting) {
       switchAspect('Game');
       setPaused(null);
-      setOpen({ [next.nodes[0].id]: true });
+      const first = next.nodes.find(n=>!n.answer) ?? next.nodes[0];
+      setOpen({ [first.id]: true });
       setZoom(null);
     }
     else if (action?.id) {
       const target = active.find(node => node.id === action.id);
-      if (action.type==='deepen') {
+      const follow = target?.foundation && action.answer && next.nodes.find(node => node.foundation && (!node.answer || node.review));
+      if (!follow && next.nodes.length > game.nodes.length && (action.type==='deepen' || action.answer)) {
+        setTool(null);
         const child = next.nodes[game.nodes.length];
         setOpen(old=>({...old,[child.id]:true}));
         requestAnimationFrame(()=>document.getElementById('row-'+child.id)?.focus());
       }
-      const follow = target?.foundation && action.answer && next.nodes.find(node => node.foundation && (!node.answer || node.review));
       if (follow) {
         setZoom(null);
         setOpen({ [follow.id]: true });
         requestAnimationFrame(() => document.getElementById('row-' + follow.id)?.focus());
       } else setOpen(old => ({ ...old, [action.id]: true }));
     }
+    setTool(null); setSwitching(null); setExperiment(null);
     setGame(next);
     if (['chat', 'start'].includes(action?.type)) setMessage('');
     setStarting(false);
@@ -189,6 +198,7 @@ export function Studio({ previous, previousBrief }) {
 
   async function develop(action) {
     if (pending) return;
+    if (!action.trial) setExperiment(null);
     action = { aspect: starting || action.type === 'convert' ? 'Game' : aspect, ...action };
     const project = current ?? { id: crypto.randomUUID(), brief: action.message, nodes: [], history: [], modules: [] };
     if (action.aspect === 'Game') action.release = rulesFor(project);
@@ -202,7 +212,7 @@ export function Studio({ previous, previousBrief }) {
     request.current = controller;
     setPending(action);
     if (action.type !== 'delegate') setNotice('');
-    if (action.type !== 'study') setStudyId(null);
+    setSwitching(null);
     setError('');
     try {
       const response = await aiFetch({
@@ -227,7 +237,11 @@ export function Studio({ previous, previousBrief }) {
       }
       const next = revise(project, graph, action);
       if (action.type==='deepen' && next.nodes.length===project.nodes.length) throw new Error('No new question arrived. Try naming a more specific detail.');
-      if (next.modules !== project.modules) setCandidate(next);
+      if (action.trial) {
+        if (next.modules === project.modules || JSON.stringify(next.modules)===JSON.stringify(project.modules)) throw new Error('This answer produced no playable difference. Try another option.');
+        setExperiment(old=>old && {...old,versions:{...old.versions,[old.index]:next}});
+        finish();
+      } else if (next.modules !== project.modules) setCandidate(next);
       else accept(next, action);
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -259,16 +273,39 @@ export function Studio({ previous, previousBrief }) {
   function delegate(node) {
     setPaused(null);
     focusBranch(node.id);
-    setStudyId(null);
     setNotice('');
     setError('');
     setBatch({ root: node.id, steps: 0 });
   }
 
-  function select(node, answer) {
+  function experimentFor(node) {
+    setTool(null);
+    const versions = {};
+    node.options.forEach(({name},i)=>{
+      const local = name===node.answer ? current : editStarter(current,node,name);
+      if (local) versions[i]=local;
+    });
+    const index = Math.max(0,node.options.findIndex(o=>o.name===node.answer));
+    setExperiment({project:current,node,index,versions});
+    setSwitching(null);
+    requestAnimationFrame(()=>document.querySelector('.trial button[aria-pressed=true]')?.focus());
+  }
+
+  function select(node, answer, confirmed=false) {
     if (!answer || pending || (!node.review && node.answer === answer)) return;
-    const hidden = node.answer && node.answer !== answer && active.some(child => child.parent === node.id + '/' + node.answer);
-    if (hidden && !window.confirm('Switch this branch? Its follow-ups will be set aside. You can undo this revision.')) return;
+    if (!confirmed && node.answer && node.answer!==answer) {
+      setSwitching({id:node.id,answer});
+      requestAnimationFrame(()=>document.querySelector('.impact')?.scrollIntoView({block:'nearest'}));
+      return;
+    }
+    setSwitching(null);
+    const tested = trial?.node.id===node.id && trial.versions[node.options.findIndex(o=>o.name===answer)];
+    if (tested && tested!==current) {
+      setPending({type:'choose',id:node.id,answer});
+      setExperiment(null);
+      setCandidate(tested);
+      return;
+    }
     const edited = editStarter(game,node,answer);
     if (edited) { accept(edited,{id:node.id,answer}); return; }
     develop({ type: 'choose', id: node.id, answer, message: node.question + ' → ' + answer });
@@ -276,7 +313,7 @@ export function Studio({ previous, previousBrief }) {
 
   const stage = pending?.type === 'artefact' ? 'Drafting artefact…' : pending?.type === 'study' ? 'Comparing trade-offs…' : candidate ? 'Checking the first frame…' : preview?.building ? 'Building the game…'
     : batch ? 'Delegating · ' + (batch.steps + 1) + ' of up to 6…'
-    : pending?.type === 'choose' ? 'Applying your choice…' : 'Mapping decisions…';
+    : pending?.trial ? 'Preparing experiment…' : pending?.type === 'choose' ? 'Applying your choice…' : 'Mapping decisions…';
   function stop() { request.current?.abort(); finish(); }
   function progress() {
     return <div className="incoming revision-progress">
@@ -284,6 +321,7 @@ export function Studio({ previous, previousBrief }) {
         <span role="status"><LoaderCircle aria-hidden="true" /> {stage}</span>
         {pending.id && <button type="button" className="quiet" onClick={stop}>Stop</button>}
       </div>
+      {!!preview?.commitments?.length && <p>From your brief · {preview.commitments.join(' · ')}</p>}
       <ul aria-live="polite">{preview?.nodes.map((node, i) => <li key={i}><strong>{node.question}</strong>
         <ul>{node.options.map((name, j) => <li key={j}>{name}</li>)}</ul></li>)}</ul>
     </div>;
@@ -292,13 +330,21 @@ export function Studio({ previous, previousBrief }) {
   function tree(parent = null) {
     const rows = !parent && focused ? [focused] : active.filter(node => node.parent === parent && aspectOf(node) === aspect);
     return <ul>{rows.map(node => {
-      const changing = pending?.id === node.id;
+      const changing = pending?.id === node.id && !pending.trial;
       const expanded = changing || !!open[node.id];
       const Arrow = expanded ? ChevronDown : ChevronRight;
-      const selected = node.answer ?? (node.risk === 'reversible' ? node.options[0].name : null);
+      const applying = changing && pending.answer && !pending.trial;
+      const currentTool = tool?.id===node.id ? tool.name : null;
+      const selected = applying || node.answer || (node.risk === 'reversible' ? node.options[0].name : null);
       const branch = node.id + '/' + node.answer;
+      const paused = current.nodes.filter(n=>n.parent?.startsWith(node.id+'/') && n.parent!==branch);
       const count = active.filter(child => child.parent === branch).length;
-      return <li key={node.id}>
+      return <li key={node.id} onKeyDown={event=>{
+        if (event.key!=='Escape' || !(currentTool || switching?.id===node.id)) return;
+        event.stopPropagation();
+        setSwitching(null); setTool(null);
+        document.getElementById('row-'+node.id)?.focus();
+      }}>
         <div className="studio-row">
         <button className="studio-bullet" title="Focus this branch" aria-label={'Zoom into ' + node.question}
           onClick={() => focusBranch(node.id)}><span /></button>
@@ -325,12 +371,34 @@ export function Studio({ previous, previousBrief }) {
             }
           }}>
           <Arrow /><span>{node.foundation && <small className="foundation">{node.foundation}</small>}<strong>{node.question}</strong>{selected && ' · ' + selected}</span>
-          {node.review && !changing ? <small className="needs-you">Review</small> : changing ? <small className="needs-you">Updating…</small> : <small className={selected ? '' : 'needs-you'}>{node.answer ? count ? count + ' more' : node.delegated ? 'Delegated' : 'Chosen' : selected ? 'AI default' : 'Your call'}</small>}
+          {node.review && !changing ? <small className="needs-you">Review</small> : changing ? <small className="needs-you">Updating…</small> : <small className={selected ? '' : 'needs-you'}>{node.answer ? node.fromBrief===node.answer ? 'Brief' : count ? count + ' more' : node.delegated ? 'Delegated' : 'Chosen' : selected ? 'AI default' : 'Your call'}</small>}
         </button>
+        <Actions node={node} game={aspect==='Game'} disabled={!!pending} tool={expanded && currentTool}
+          toggle={name=>{
+            setOpen(old=>({...old,[node.id]:true}));
+            setTool(expanded && currentTool===name?null:{id:node.id,name});
+          }} delegate={()=>delegate(node)} test={()=>experimentFor(node)}/>
         </div>
-        {expanded && <div className="plan-branch">
+        {changing && progress()}
+        {expanded && !applying && <div className="plan-branch">
+          {!pending && switching?.id===node.id && <Consequences project={current} node={node} answer={switching.answer}
+            apply={()=>select(node,switching.answer,true)} cancel={()=>setSwitching(null)}/>}
+          {currentTool==='depth' && <form className="own-choice deepen" onSubmit={event=>{
+            event.preventDefault();
+            const detail=event.currentTarget.elements.detail.value.trim();
+            develop({type:'deepen',id:node.id,message:detail || 'Find another decision under '+node.question+' → '+selected});
+          }}>
+            <input autoFocus name="detail" aria-label={'Go deeper into '+node.question} maxLength={400} placeholder="What should we decide next?" disabled={!!pending}/>
+            <button className="quiet" disabled={!!pending}>Explore further</button>
+          </form>}
+          {currentTool==='links' && <Connections expanded item={node} project={current} jump={jump} busy={!!pending} save={accept} />}
+          {currentTool==='compare' && !current.studies?.[node.id] && <Tradeoffs project={current} node={node}/>}
+          {currentTool==='compare' && (current.studies?.[node.id] ?
+            <Study node={node} study={current.studies[node.id]} record={study=>saveStudy(node.id,study)}
+              refresh={()=>gather(node)} disabled={!!pending}/> :
+            <button className="quiet" disabled={!!pending} onClick={()=>gather(node)}>Compare costs and simulate with AI</button>)}
           {node.review && <p role="status">A linked decision changed. Pick an option to confirm or revise this choice.</p>}
-          {!node.answer && <p><Sparkles /> {node.rationale}</p>}
+          {!node.answer && !currentTool && <p><Sparkles /> {node.rationale}</p>}
           <div className="option-list detailed"  aria-busy={changing} onKeyDown={event => {
             const options = [...event.currentTarget.querySelectorAll('button')];
             if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -342,7 +410,7 @@ export function Studio({ previous, previousBrief }) {
           }}>
             {node.options.map((option, i) => <button className={changing && pending.answer === option.name ? 'option updating' : 'option'} key={i} disabled={!!pending}
               aria-pressed={selected === option.name} onClick={() => select(node, option.name)}>
-              {changing && pending.answer === option.name ? <LoaderCircle aria-hidden="true" /> : <span className="radio" />}<span className="option-text"><strong>{option.name}</strong><small>{option.tradeoff}</small></span>
+              {changing && pending.answer === option.name ? <LoaderCircle aria-hidden="true" /> : <span className="radio" />}<span className="option-text"><strong>{option.name}</strong>{currentTool!=='compare' && <small>{option.tradeoff}</small>}</span>
             </button>)}
           </div>
           <form key={node.answer} className="own-choice" onSubmit={event => {
@@ -352,29 +420,8 @@ export function Studio({ previous, previousBrief }) {
             <input name="custom" aria-label={'Custom answer for ' + node.question} placeholder="Your own option…" maxLength={400} disabled={!!pending} required />
             <button className="quiet" disabled={!!pending}>Try it</button>
           </form>
-          <details className="decision-tools-more"><summary>Compare, delegate or link</summary>
-          <div className="branch-tools">
-            <button className="quiet" disabled={!!pending} aria-expanded={studyId === node.id && !!current.studies?.[node.id]}
-              onClick={() => current.studies?.[node.id] ? setStudyId(studyId === node.id ? null : node.id) : gather(node)}>
-              <Scale /> Trade-offs & test
-            </button>
-            <button className="quiet" disabled={!!pending} onClick={() => delegate(node)}
-              title="Follow recommended reversible choices. Stop at a critical decision or six steps."><GitBranch /> Delegate branch</button>
-          </div>
-
-          {studyId === node.id && current.studies?.[node.id] && <Study node={node} study={current.studies[node.id]}
-            record={study => saveStudy(node.id, study)} refresh={() => gather(node)} disabled={!!pending} />}
-          <Connections item={node} project={current} jump={jump} busy={!!pending} save={accept} />
-          </details>
-          {changing && progress()}
-          {node.answer && <form className="own-choice deepen" onSubmit={event=>{
-            event.preventDefault();
-            const detail=event.currentTarget.elements.detail.value.trim();
-            develop({type:'deepen',id:node.id,message:detail || 'Find another decision under '+node.question+' → '+selected});
-          }}>
-            <input name="detail" aria-label={'Go deeper into '+node.question} maxLength={400} placeholder="What should we decide next?" disabled={!!pending}/>
-            <button className="quiet" disabled={!!pending}>Explore further</button>
-          </form>}
+          {!!paused.length && <details className="paused"><summary>{paused.length} paused by earlier choices</summary>
+            {paused.map(n=><p key={n.id}>{n.parent.slice(node.id.length+1)} · {n.question} {n.answer}</p>)}</details>}
           {!!count && tree(branch)}
         </div>}
       </li>;
@@ -386,7 +433,7 @@ export function Studio({ previous, previousBrief }) {
       <div className="toolbar"><Settings />
         {previous && <a className="quiet" href="#game">{previous}</a>}
         <a className="quiet" href="#little-worlds">Little Worlds</a>
-        {current && <button className="quiet" disabled={!!pending} onClick={() => { setPublishing(false); setStarting(true); setMessage(''); setError(''); }}>New game</button>}
+        {current && <button className="quiet" disabled={!!pending} onClick={() => { setExperiment(null); setPublishing(false); setStarting(true); setMessage(''); setError(''); }}>New game</button>}
       </div>
     </header>
     <main className={starting && !pending ? 'planner plan-start studio' : 'workspace studio'}>
@@ -395,12 +442,12 @@ export function Studio({ previous, previousBrief }) {
         {starting && !pending && <p>Describe a game, shape the rules and publish a playable web page.</p>}
         {current && <nav className="studio-tabs" aria-label="Workspace">
           <button aria-pressed={!publishing} disabled={!!pending} onClick={()=>setPublishing(false)}><Gamepad2/>Design</button>
-          <button aria-pressed={publishing} disabled={!!pending} onClick={()=>setPublishing(true)}><Rocket/>Publish</button>
+          <button aria-pressed={publishing} disabled={!!pending} onClick={()=>{setPublishing(true); setExperiment(null)}}><Rocket/>Publish</button>
           <button className="quiet" disabled={!!pending || !past.length} onClick={() => {
             const prior = past.at(-1);
             try { localStorage.setItem(key, JSON.stringify(prior)); } catch { setError('Storage full. Undo lasts until reload.'); }
             if (!aspects(prior).includes(aspect)) switchAspect('Game');
-            setGame(prior); setPaused(null); setNotice(''); setZoom(null); setStudyId(null); setPast(past.slice(0, -1));
+            setExperiment(null); setTool(null); setSwitching(null); setGame(prior); setPaused(null); setNotice(''); setZoom(null); setPast(past.slice(0, -1));
           }}><Undo2 /> Undo</button>
           <button className="quiet" onClick={() => saveFile('project.json', JSON.stringify(current, null, 2), 'application/json')}>Export project</button>
         </nav>}
@@ -414,7 +461,7 @@ export function Studio({ previous, previousBrief }) {
         {current && !focused && !!history.length && <details><summary>{aspect} chat · {history.length}</summary>
           {history.map((item, i) => <div key={i}><strong>{item.request}</strong><p>{item.reply}</p></div>)}</details>}
         {current && !focused && !pending && <p>{history.at(-1)?.reply}</p>}
-        <details className="composer" key={current?.id ?? current?.title ?? 'start'} open={!current?.starter || !!message || !!pending}>
+        <details className="composer" key={current?.id ?? current?.title ?? 'start'} open={starting || !!message || (pending?.type==='chat')}>
           {current && <summary>Direct a change with AI</summary>}
           {!current && <summary hidden/>}
         <form className="game-chat" onSubmit={event => {
@@ -471,24 +518,35 @@ export function Studio({ previous, previousBrief }) {
         </>}
       </section>
       {(!starting || pending) && <section className="preview panel">
-        <div className="panel-heading"><h2>{publishing?'Release preview':'Live preview'}</h2>
-          {current && !pending && !publishing && <select aria-label="Renderer" className="renderer" value={current.engine ?? 'canvas'}
+        <div className="panel-heading"><h2>{trial?'Play experiment':publishing?'Release preview':'Live preview'}</h2>
+          {current && !pending && !publishing && !trial && <select aria-label="Renderer" className="renderer" value={current.engine ?? 'canvas'}
             onChange={event => {
               const next = event.target.value;
               if (window.confirm('Rebuild the game for this renderer? Purple will keep your decisions and replace the game code after a successful first frame.')) {
                 develop({ type: 'convert', engine: next, message: 'Convert the entire game to ' + (next === 'three' ? '3D Three.js' : '2D Canvas') });
               }
             }}><option value="canvas">2D Canvas</option><option value="three">3D Three.js</option></select>}
-          {pending && <small className="revision-line"><LoaderCircle aria-hidden="true" /> {stage}</small>}
+          {pending && !pending.trial && <small className="revision-line"><LoaderCircle aria-hidden="true" /> {stage}</small>}
         </div>
-        {view ? <Player publishing={publishing} onSource={setSource} key={view.build ?? 0} game={view} result={state => {
+        {pending?.trial && progress()}
+        {trial && <TrialControls trial={trial} useVersion={()=>{
+          setOpen(old=>({...old,[trial.node.id]:true}));
+          select(trial.node,trial.node.options[trial.index].name);
+        }} busy={!!pending} close={()=>{setExperiment(null);setError('')}}
+          select={index=>{setExperiment({...trial,index});setError('')}}
+          build={()=>{
+            const answer=trial.node.options[trial.index].name;
+            develop({type:'choose',trial:true,id:trial.node.id,answer,message:trial.node.question+' → '+answer});
+          }}/>}
+        {view ? <Player publishing={publishing} onSource={setSource} key={trial?'trial-'+trial.index:view.build ?? 0} game={view} result={state => {
           if (state === 'ready' && candidate) accept(candidate);
           if (state !== 'ready') {
+            if (trial) setExperiment(null);
             setError(state === 'no-webgl' ? 'This browser needs WebGL 2 for 3D games.' : state === 'unavailable'
               ? 'Three.js could not load. Reload to retry.' : 'The game could not run. Try a different revision or undo.');
             finish();
           }
-        }} /> : <p>Preparing a playable browser game from your brief…</p>}
+        }} /> : trial ? null : <p>Preparing a playable browser game from your brief…</p>}
       </section>}
     </main>
   </>;

@@ -58,7 +58,7 @@ export function ProjectTools({ project, aspect, select, develop, busy, save, dow
   </>;
 }
 
-export function Connections({ item, project, jump, busy, save }) {
+export function Connections({ expanded, item, project, jump, busy, save }) {
   const active = activeDecisions(project);
   const incoming = item.links ?? [];
   const outgoing = item.id ? active.filter(node => node.links?.some(link => link.id === item.id)) : [];
@@ -67,7 +67,7 @@ export function Connections({ item, project, jump, busy, save }) {
     save({ ...project, nodes: project.nodes.map(node => node === item ? { ...node, links } : node) });
   }
   if (!save && !incoming.length) return null;
-  return <details className="connections">
+  return <details open={expanded} className="connections">
     <summary>Connections · {incoming.length + outgoing.length}</summary>
     {[...incoming.map(link => ({ node: project.nodes.find(n => n.id === link.id), link })),
       ...outgoing.map(node => ({ node }))].map(({ node, link }) => node && <div key={(link ? 'in' : 'out') + node.id}>
