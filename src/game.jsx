@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import * as THREE from 'three';
 import { platformerArt } from './platformer-art';
+import { playTemple } from './temple';
 import { playAdventure } from './adventure';
 
 import { routes, stepJump, runSpeed, jumpSpeed, dashLength } from './physics';
@@ -18,6 +19,7 @@ export default function Game({ decisions, initialLevel }) {
   const [keyboardActive, setKeyboardActive] = useState(false);
   const [level, setLevel] = useState(initialLevel);
   const adventure = decisions['game-type'] === 1;
+  const temple = decisions['game-type'] === 2;
   const canSprint = decisions['adventure-movement'] === 1;
   const canDash = decisions.mechanic === 1;
   const canDoubleJump = decisions.mechanic === 3;
@@ -31,16 +33,16 @@ export default function Game({ decisions, initialLevel }) {
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-label', 'Little Worlds game');
     canvas.classList.add('pixel-game');
-    if (adventure) {
+    if (adventure || temple) {
       let renderer;
       try {
         renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
       } catch {
-        const frame = requestAnimationFrame(() => setMessage('WebGL 2 is required for the adventure preview.'));
+        const frame = requestAnimationFrame(() => setMessage('WebGL 2 is required for this preview.'));
         return () => cancelAnimationFrame(frame);
       }
       container.append(canvas);
-      const stop = playAdventure(container, renderer, input, decisions, setMessage, level, () => {
+      const stop = temple ? playTemple(container, renderer, input, decisions, setMessage) : playAdventure(container, renderer, input, decisions, setMessage, level, () => {
         input.current.clear();
         setMessage('');
         setLevel(previous => previous + 1);
@@ -153,10 +155,10 @@ export default function Game({ decisions, initialLevel }) {
       canvas.remove();
       input.current.clear();
     };
-  }, [level, adventure, canDash, canDoubleJump, decisions, exploration, layout, restart, starsMode, useCheckpoint]);
+  }, [level, adventure, temple, canDash, canDoubleJump, decisions, exploration, layout, restart, starsMode, useCheckpoint]);
 
   function keyboard(event, down) {
-    const action = (adventure ? adventureKeys : platformerKeys)[event.key];
+    const action = temple && event.key === ' ' ? 'jump' : (adventure || temple ? adventureKeys : platformerKeys)[event.key];
     if (!action || event.target !== surface.current) return;
     if (!down && heldActions.has(action)) input.current.delete(action);
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -194,11 +196,13 @@ export default function Game({ decisions, initialLevel }) {
       <button className="quiet" onClick={() => surface.current.focus()}>Play with keyboard</button>
       <span role="status">{keyboardActive ? 'Keyboard in game · Esc for decisions' : ''}</span>
     </div>
-    {adventure
+    {temple
+      ? <p className="controls-hint">Arrow keys to run, Space to jump. Collect {decisions['temple-seals'] === 1 ? 'both seals, including the one on the right,' : 'the sun seal'} and enter the gate.</p>
+      : adventure
       ? <p className="controls-hint">Arrow keys to walk{canSprint && ', hold Shift to sprint'}. {quest === undefined ? 'Explore the terrain.' : quest === 1 ? (decisions[`gem-order-${level}`] === 1 ? 'Follow the glowing gems in order to open the gate.' : 'Find three gems to open the gate.') : decisions['adventure-trail'] === 1 ? 'Find the gate.' : 'Follow the trail to the gate.'}</p>
       : <p className="controls-hint">Arrow keys to move, Space to jump{canDash && ', Shift to dash'}.{canDoubleJump && ' Jump again in mid-air.'}{exploration && ' Find a star to unlock an air jump.'}{starsMode && ' Collect the stars.'}{decisions.progression === undefined && ' Choose Progression to add a goal.'}</p>}
     <div className="game-controls">
-      {adventure ? <div className="direction-pad" role="group" aria-label="Walk">
+      {adventure || temple ? <div className="direction-pad" role="group" aria-label="Walk">
         {touchButton('Up', 'up', ArrowUp)}
         {touchButton('Left', 'left', ArrowLeft)}
         {touchButton('Down', 'down', ArrowDown)}

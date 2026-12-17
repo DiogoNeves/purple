@@ -16,6 +16,7 @@ function catalogFor(additions) {
   const catalog = [];
   const seen = new Set();
   for (const answers of [
+    { 'game-type': 2 },
     { 'game-type': 0, progression: 1, level: 0 },
     { 'game-type': 1, 'adventure-map': 1, 'adventure-goal': 1,
       'exit-1': 1, 'quest-2': 1, 'exit-2': 1, 'quest-3': 1 },
@@ -79,7 +80,7 @@ export function GameChat({ initial, previousBrief, onIdea, current, history = []
         onStream(changes(preview.nodes), preview.title);
       });
       const patch = changes(graph.nodes);
-      if (initial && patch['game-type'] === undefined) throw new Error('No playable game type returned. Try a platformer or an island adventure.');
+      if (initial && patch['game-type'] === undefined) throw new Error('No playable game type returned. Try a platformer, island adventure or 3D temple explorer.');
       onDone(patch, graph.title, { message: message.trim(), reply: graph.reply,
         changes: graph.nodes.map(item => allowed.get(item.key)).filter(Boolean) });
       setMessage('');
@@ -126,7 +127,7 @@ export function GameHome({ previous }) {
     try { return JSON.parse(localStorage.getItem('purple-plan-v1')); }
     catch { return null; }
   });
-  const type = /isometric|island|rpg/i.test(idea) ? 1 : 0;
+  const type = /temple|tomb|3d ruins/i.test(idea) ? 2 : /isometric|island|rpg/i.test(idea) ? 1 : 0;
   const recipeKey = JSON.stringify(compileProject({ 'game-type': type, progression: 0,
     'adventure-map': 0, 'adventure-goal': 0, 'exit-1': 0, ...stream }, starter).recipes);
   const recipes = useMemo(() => JSON.parse(recipeKey), [recipeKey]);
@@ -137,11 +138,11 @@ export function GameHome({ previous }) {
     <main className="workspace game-home">
       <section>
         <h1>What game are you building?</h1>
-        <p>Start with a platformer or an isometric adventure. Play in the browser as the decisions come in.</p>
+        <p>Start with a platformer, isometric adventure or 3D temple explorer. Play in the browser as the decisions come in.</p>
         <GameChat initial previousBrief={prior} onIdea={setIdea} additions={starter} confirmReplace={() => !previous || window.confirm('Replace your saved game when the new draft is ready?')}
           onStream={(next, name) => { setStream(next); setTitle(name ?? ''); }}
           onDone={(drafts, name, turn) => {
-            localStorage.setItem(gameKey, JSON.stringify({ version: 2, name, drafts, additions: starter, history: [turn] }));
+            localStorage.setItem(gameKey, JSON.stringify({ version: 3, name, drafts, additions: starter, history: [turn] }));
             location.hash = 'game';
           }} />
         {prior && <a href="#plans">Previous decision graph</a>}

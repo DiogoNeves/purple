@@ -90,7 +90,7 @@ For an initial brief choose game-type first and make a complete playable draft w
 For later requests change only affected settings, combining multiple edits as needed. For questions alone use an empty list.
 Side-view needs progression and star-power if collecting stars. Use mechanic, level, platformer-camera, fall-recovery.
 Isometric needs adventure-map, adventure-goal and exit-1. For extra levels set exit-N, quest-N+1 and exit-N+1. Finish with End the journey.
-Use no platformer settings for isometric or vice versa. Art applies to both. Keep reasons under 12 words.
+3D temple explorer uses temple-chasm, temple-route and temple-seals. Only use settings for the active game type. Art applies to all three. Keep reasons under 12 words.
 Be honest about unsupported mechanics. Never claim to add code or assets. Limit the reply to two sentences.`,
     text: { format: { type: 'json_schema', name: 'browser_game', strict: true,
       schema: object({ title: string, nodes: { type: 'array', maxItems: 30,

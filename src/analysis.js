@@ -1,6 +1,7 @@
-import { buildProject, resolveBuild } from './decisions';
-import { start, gate, gems, size, clearingTrees, riverTrees } from './island';
-import { routes, stepJump, runSpeed, jumpSpeed, dashLength } from './physics';
+import { buildProject, resolveBuild } from './decisions.js';
+import { start, gate, gems, size, clearingTrees, riverTrees } from './island.js';
+import { routes, stepJump, runSpeed, jumpSpeed, dashLength } from './physics.js';
+import { templeRoute, supported, speed, gravity, lift } from './temple-route.js';
 
 export function compileProject(answers, additions) {
   const project = buildProject(answers, additions);
@@ -99,6 +100,21 @@ function islandProbe(build, level) {
     ' tile centres. Check access to the exit and required gems, then block each tile other than the start and targets in turn. Ignores patrol timing and movement between tile centres.' };
 }
 
+function crossingProbe(build) {
+  const route = templeRoute(build);
+  const failures = [];
+  let trials = 0;
+  for (const [, z] of route.slice(0, 3)) {
+    for (const offset of [0, .5, 1, 1.5]) {
+      trials++;
+      const landing = z - offset - speed * 2 * lift / gravity;
+      if (!supported(route, 0, landing)) failures.push(
+        'jump ' + (1 - z / 5) + ', takeoff ' + offset + ' units past the centre');
+    }
+  }
+  return { trials, failures, method: 'Test forward jumps from each platform at four takeoff points. Checks landing support only, ignoring seals and turns.' };
+}
+
 export function compareOptions(item, answers, additions) {
   return item.options.map((option, index) => {
     const project = compileProject({ ...answers, [item.id]: index }, additions);
@@ -107,7 +123,8 @@ export function compareOptions(item, answers, additions) {
     let level = levelMatch ? Number(levelMatch[2]) : 1;
     if (item.id.startsWith('exit-') && recipes[item.id] > 0) level++;
     const probe = recipes['game-type'] === 0 ? jumpProbe(recipes) :
-      recipes['game-type'] === 1 ? islandProbe(recipes, level) : null;
+      recipes['game-type'] === 1 ? islandProbe(recipes, level) :
+      recipes['game-type'] === 2 ? crossingProbe(recipes) : null;
     return {
       name: option.name, open: missing.map(question => question.title),
       method: probe?.method, trials: probe?.trials, failed: probe?.failures.length,

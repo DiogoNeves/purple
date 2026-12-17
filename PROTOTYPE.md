@@ -5,7 +5,7 @@ Purple is a way to make and test decisions while developing a project. Use this 
 - Explore the core primitives with Diogo as the flow takes shape. Move quickly enough to replace the implementation when a different approach helps test the idea.
 - Show where the flow helps someone iterate faster. Explore how the same flow could make multiplayer easier once Diogo has defined what multiplayer means for Purple.
 - Keep development work and a playable game visible together on a computer. Preserve both in a usable stacked layout on a phone.
-- Work with one or two fictional projects. Start with Little Worlds, a small game with a canvas platformer and a three.js island adventure. Use the game to expose a decision's consequence through play.
+- Work with one or two fictional projects. Start with Little Worlds, a small game with a canvas platformer and two Three.js adventures. Use the game to expose a decision's consequence through play.
 - Record short videos of specific flows once the interactions are clear. Start with compare → experiment → choose → compile and identify which additional flows are worth showing as the primitives evolve.
 - Develop with Codex on local and cloud machines. Keep setup reproducible, the preview easy to reach, and changes easy to review through screenshots or clips.
 - Make the project open source with a short, visual README. Review the public structure with Diogo as the project evolves.
@@ -31,7 +31,7 @@ Choose Auto, 2D Canvas or 3D Three.js. Switching renderers rebuilds the game cod
 
 ## Earlier preset projects
 
-The earlier preset builder at #classic opens with a playable starter. Describe a platformer or an isometric adventure. **Start game** streams playable decisions into the preview. **Download draft** saves a standalone HTML file at any time. **Compile** reviews consequential choices and saves a build. The public static site still opens Little Worlds.
+The earlier preset builder at #classic opens with a playable starter. Describe a platformer, an isometric adventure or a 3D temple explorer. **Start game** streams playable decisions into the preview. **Download draft** saves a standalone HTML file at any time. **Compile** reviews consequential choices and saves a build. The public static site still opens Little Worlds.
 
 Use game chat to ask a question or propose several changes together. The local server sends the message, up to four recent turns, current choices and available option names to OpenAI. The response can select existing presets, including custom variants. Changes are drafts. Use **Stop** during generation or **Undo chat changes** before making another edit. Game requests share the 100-attempt ledger with reviews and previous projects. Each allows up to 16,000 input bytes and 1,800 output tokens.
 
@@ -46,6 +46,8 @@ One generated project is stored in this browser alongside the separate Little Wo
 ## Little Worlds starting loop
 
 Start by picking **Game type**. Colour pixels is the editable art default. Once a game exists, its baseline controls and rendering rules appear as selected defaults. Progression, quests and destinations need explicit answers. Trying an answer immediately compiles the active decision graph into the running game. The two art directions are colour pixels and pocket monochrome.
+
+Try **3D temple explorer**. Switch **Chasm** to Lava chamber, then choose **Broken pillars** under Crossing. Hold ↑ and jump with Space from the centre of each platform. Collect the sun seal and enter the gate. **Twin seals** adds a side terrace on the right of the second pillar. The landing experiment compares forward jump takeoffs. On a phone hold the up arrow and tap Jump with a second finger.
 
 Try **Isometric adventure**, lay out the island and give the explorer a quest. The quest opens **Beyond level 1**. Choose a frost pass or amber ruins to build the next level, then decide its objective and hazards. Each gate can lead to another level or finish the journey. To author a destination, add an option to a gate decision, name it, choose its biome and place its exit on the map. The marked trail routes to that tile.
 

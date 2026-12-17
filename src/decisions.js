@@ -113,8 +113,36 @@ export const gameType = {
   options: [
     { name: 'Side-view platformer', summary: 'Jump across a short route to a beacon.', gains: 'One clear path and a familiar jump.', costs: 'Exploration is mostly left to right.', undo: 'High — changes movement and level layout.' },
     { name: 'Isometric adventure', summary: 'Explore a small pixel-art island.', gains: 'Room to explore in four directions.', costs: 'Needs landmarks to make navigation readable.', undo: 'High — changes movement and level layout.' },
+    { name: '3D temple explorer', summary: 'Run and leap through a ruined sanctuary in third person.', gains: 'Explore depth and height from behind the explorer.', costs: 'Landing distances are harder to judge.', undo: 'High — changes controls, camera and level design.' },
   ],
 };
+
+const templeQuestions = [
+  {
+    id: 'temple-chasm', parent: 'game-type', requires: 2, defaultIndex: 0,
+    title: 'Chasm', stage: 'Direction', aspect: 'design', prompt: 'What lies below the temple?',
+    options: [
+      { name: 'Sunken ruins', summary: 'A lagoon beneath an overgrown shrine.', gains: 'Cool water contrasts with gold.', costs: 'The water looks swimmable but resets the run.', undo: 'Low — swap the setting.' },
+      { name: 'Lava chamber', summary: 'A molten river lights the stone from below.', gains: 'The danger is clear.', costs: 'Less contrast with the gold seals.', undo: 'Low — restore the lagoon.' },
+    ],
+  },
+  {
+    id: 'temple-route', parent: 'game-type', requires: 2, defaultIndex: 0,
+    title: 'Crossing', stage: 'Build', aspect: 'shared', prompt: 'How should the explorer cross the chasm?',
+    options: [
+      { name: 'Stone bridge', summary: 'Walk straight to the shrine.', gains: 'Explore without timing jumps.', costs: 'Less tension on the approach.', undo: 'Low — remove the spans.' },
+      { name: 'Broken pillars', summary: 'Jump between stone platforms.', gains: 'Every landing needs a decision.', costs: 'Timing matters even on a straight path.', undo: 'Low — reconnect the platforms.' },
+    ],
+  },
+  {
+    id: 'temple-seals', parent: 'game-type', requires: 2, defaultIndex: 0,
+    title: 'Temple gate', stage: 'Detail', aspect: 'design', prompt: 'What unlocks the sun gate?',
+    options: [
+      { name: 'One sun seal', summary: 'Collect the seal over the first pillar.', gains: 'Keep the path direct.', costs: 'Little reason to turn.', undo: 'Low — add a second seal.' },
+      { name: 'Twin seals', summary: 'Collect a second seal off to the right.', gains: 'Rewards exploring the side terrace.', costs: 'Adds a return trip to the route.', undo: 'Low — remove the detour.' },
+    ],
+  },
+];
 
 const adventureQuestions = [
   {
@@ -198,7 +226,7 @@ function recipeFor(question, choices) {
 export function buildProject(answers, additions) {
   const choices = { ...answers };
   const active = new Map();
-  const candidates = [gameType, ...questions, ...adventureQuestions, artStyle, gemOrder(1, islandQuest.id), onward(1, islandQuest.id)];
+  const candidates = [gameType, ...questions, ...adventureQuestions, ...templeQuestions, artStyle, gemOrder(1, islandQuest.id), onward(1, islandQuest.id)];
   for (const question of candidates) {
     if (question.parent) {
       const parent = active.get(question.parent);

@@ -40,6 +40,12 @@ function readProject(storageKey) {
       const legacy = buildProject({ ...answers, 'game-type': 0 }, saved.additions ?? {});
       if (resolveBuild(legacy.questions, legacy.choices).progression === 1) answers['star-power'] = 0;
     }
+    // Version 3 inserts the temple before any user-defined game types.
+    if ((saved.version ?? 0) < 3) {
+      for (const selection of [answers, saved.drafts]) {
+        if (selection?.['game-type'] >= 2) selection['game-type']++;
+      }
+    }
     return saved;
   } catch {
     return {};
@@ -269,7 +275,7 @@ function App({ storageKey }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ version: 2, choices: answers, additions, release, experiments, ...(generated && { name, history, drafts }) }));
+      localStorage.setItem(storageKey, JSON.stringify({ version: 3, choices: answers, additions, release, experiments, ...(generated && { name, history, drafts }) }));
     } catch {
       // The current project can still be played when browser storage is unavailable.
     }

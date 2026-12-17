@@ -217,3 +217,13 @@ Use the parent answer for outline placement. Store other dependencies by decisio
 **Accepted · 2026-12-13**
 
 An audience decision can shape both the game and its launch. A named aspect has its own outline and chat history with access to the same brief, game code and active decisions. Planning requests cannot replace the playable modules. Store editable Markdown artefacts with their aspect and source links in the project. Save drafts locally and export them individually. This supports text work such as store copy and playtest plans. The creator still needs to check claims and update drafts after a change.
+
+## 0028 — Switch to a third-person temple from Game type
+
+**Accepted · 2026-12-16**
+
+The platformer’s restart rule is a small detail. Changing its parent Game type should replace that whole line of questions and produce a different playable experience in the same project.
+
+Add a third Little Worlds preset using the browser’s Three.js runtime. Chasm changes the setting, Crossing changes the playable surfaces and Temple gate can open a side route for a second seal. The existing keyboard, touch, compilation and offline export paths run the same game. Saved custom game types move one slot in version 3 so their existing selections survive.
+
+The fixed chase camera and a short course make the jumps reproducible. This preset supports its authored choices only. Its experiment tests landing positions and cannot judge route finding or the difficulty of collecting the seals.

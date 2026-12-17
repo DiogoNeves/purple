@@ -372,7 +372,7 @@ try {
     await page.getByText('Choose Star power to compile this game.').waitFor();
     await page.locator('#star-power-option-1').click();
     await compile.click();
-    const built = page.getByRole('dialog', { name: 'Compiled game' });
+    const built = page.getByRole('dialog', { name: 'Little Worlds' });
     await built.getByRole('button', { name: 'Play with keyboard' }).click();
     await page.clock.runFor(100);
     async function traverse(direction, distance, jump = true) {
@@ -406,6 +406,21 @@ try {
     await built.getByText('Carry the flame home', { exact: true }).waitFor();
     await built.getByText('Side-scrolling', { exact: true }).waitFor();
     await page.keyboard.press('Escape');
+    await choose(page, 'Game type', /3D temple explorer/);
+    assert.equal(await choiceRow(page, 'Level design').count(), 0);
+    await choose(page, 'Chasm', /Lava chamber/);
+    await choose(page, 'Crossing', /Broken pillars/);
+    await compile.click();
+    await built.getByRole('button', { name: 'Play with keyboard' }).click();
+    await page.clock.runFor(100);
+    await page.keyboard.down('ArrowUp');
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('Space');
+      await page.clock.runFor(960);
+    }
+    await page.keyboard.up('ArrowUp');
+    await built.getByText('You entered the sun gate!').waitFor();
+    await page.screenshot({ path: `${output}/temple.png` });
     assert.deepEqual(errors, []);
     await context.close();
     await video.saveAs(`${output}/decision-flow.webm`);
