@@ -14,7 +14,7 @@ The script installs the locked npm dependencies, Chromium and its Linux dependen
 
 Use the following instructions for startup:
 
-> From the Purple repository, start `npm run dev` and leave it running. Verify that `http://127.0.0.1:4173/` returns the Little Worlds page. Configure the private HTTP Preview for port **4173** and surface its link. If a forwarded hostname triggers Vite's host check, allow that exact hostname with `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`.
+> From the Purple repository, start `npm run dev -- --host 0.0.0.0` in the private cloud environment. Verify that `http://127.0.0.1:4173/#little-worlds` returns the Little Worlds page. Configure the private HTTP Preview for port **4173** and surface its link. If a forwarded hostname triggers Vite's host check, allow that exact hostname with `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`.
 
 For a first smoke check, run `PREVIEW_URL=http://localhost:4173 npm run capture`. The capture exercises keyboard focus, zooming, creation of a preset-based option, switching game type, compiling the adventure, collecting a gem, and trying the phone controls.
 

@@ -49,7 +49,8 @@ export function reviewPlugin() {
       server.middlewares.use('/api/review', async (req, res) => {
         const host = req.headers.host;
         const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-        if (!local || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
+        if (!local || req.headers.forwarded || req.headers['x-forwarded-for'] || req.headers['x-forwarded-host'] ||
+            (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) ||
             req.headers.origin !== 'http://' + host || req.method !== 'POST' ||
             req.headers['content-type'] !== 'application/json') {
           return res.writeHead(403).end();
@@ -74,7 +75,7 @@ export function reviewPlugin() {
           const disconnect = new AbortController();
           res.once('close', () => disconnect.abort());
           const upstream = await fetch('https://api.openai.com/v1/responses', {
-            method: 'POST',
+            method: 'POST', redirect: 'error',
             headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
             signal: AbortSignal.any([disconnect.signal, AbortSignal.timeout(studio ? 240000 : planning ? 90000 : 30000)]),
             body: JSON.stringify(request),

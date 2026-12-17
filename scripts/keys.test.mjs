@@ -42,3 +42,16 @@ test('encrypt, lock, unlock, send only to OpenAI, remove', async t => {
   assert.equal(storage.size, 0);
   assert.throws(() => vault.sendToOpenAI({}));
 });
+
+test('forwarded or cross-site browser requests cannot spend local credits', async () => {
+  let handler;
+  reviewPlugin().configureServer({middlewares:{ use:(_,fn)=>{ handler=fn; } }});
+  for (const extra of [{'x-forwarded-for':'192.0.2.1'},{'x-forwarded-host':'example.org'},
+    {forwarded:'for=192.0.2.1'},{'sec-fetch-site':'cross-site'}]) {
+    let status;
+    await handler({method:'POST',socket:{remoteAddress:'127.0.0.1'},
+      headers:{host:'127.0.0.1:4173',origin:'http://127.0.0.1:4173','content-type':'application/json',...extra}},
+    {writeHead(code){status=code;return this;},end(){}});
+    assert.equal(status,403);
+  }
+});

@@ -15,8 +15,10 @@ let count = 0;
 function check(data, location, publicFile = false) {
   count++;
   // Never include matching content in logs, even on CI.
-  if ((key && data.includes(key)) || /sk-[a-zA-Z0-9_-]{20,}/.test(data.toString('latin1')) ||
-      (publicFile && /Purple\.OpenAI|find-generic-password|OPENAI_API_KEY|\/api\/review/.test(data.toString('latin1')))) {
+  const source = data.toString('latin1');
+  const credential = /sk-[a-zA-Z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|AIza[\w-]{35}|AKIA[A-Z0-9]{16}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/;
+  if ((key && data.includes(key)) || credential.test(source) ||
+      (publicFile && /Purple\.OpenAI|find-generic-password|OPENAI_API_KEY|\/api\/review/.test(source))) {
     console.error('Potential secret or server-only dependency in', location);
     process.exitCode = 1;
   }
