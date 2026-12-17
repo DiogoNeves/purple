@@ -37,7 +37,7 @@ function choose(node, answer) {
 
 export function revise(previous, graph, action) {
   const aspect = action.aspect ?? 'Game';
-  const planning = aspect !== 'Game' || ['foundations','artefact','aspect'].includes(action.type);
+  const planning = aspect !== 'Game' || ['foundations','artefact','aspect','deepen'].includes(action.type);
   if (planning) graph = { ...graph, modules: [], controls: '', engine: previous.engine, edits: [] };
   const engine = graph.engine ?? previous.engine ?? 'canvas';
   const switching = previous.modules.length && engine !== (previous.engine ?? 'canvas');
@@ -115,7 +115,7 @@ export function revise(previous, graph, action) {
   }
   // Advice and numeric results depend on the exact game version.
   const studies = graph.modules.length || action.answer || graph.edits.length ? {} : previous.studies;
-  return { ...previous, artefacts, studies, engine, title: previous.title || graph.title, nodes,
+  return { ...previous, starter: previous.starter && !graph.modules.length && !action.answer && !graph.edits.length, artefacts, studies, engine, title: previous.title || graph.title, nodes,
     modules: graph.modules.length ? [...modules.values()] : previous.modules,
     build: (previous.build ?? 0) + Number(!!graph.modules.length),
     controls: graph.controls || previous.controls,

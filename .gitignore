@@ -9,3 +9,7 @@ captures/
 !.env.example
 *.pem
 *.key
+
+# Standalone score host data
+scores.json
+scores.json.tmp

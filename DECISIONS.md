@@ -227,3 +227,11 @@ The platformer’s restart rule is a small detail. Changing its parent Game type
 Add a third Little Worlds preset using the browser’s Three.js runtime. Chasm changes the setting, Crossing changes the playable surfaces and Temple gate can open a side route for a second seal. The existing keyboard, touch, compilation and offline export paths run the same game. Saved custom game types move one slot in version 3 so their existing selections survive.
 
 The fixed chase camera and a short course make the jumps reproducible. This preset supports its authored choices only. Its experiment tests landing positions and cannot judge route finding or the difficulty of collecting the seals.
+
+## 0029 — Let release decisions shape the playable game
+
+**Accepted · 2026-12-17**
+
+A game can have a short first run and still need persistent decisions about the next one. Keep a Publish view alongside Design. The creator chooses solo, guests or returning players, score visibility, ranking and the integer fields carried across checkpoints. Show the effective choices beside a temporary preview. Keep inactive settings in the project. A focused follow-up can request a specific detail without changing game code.
+
+Ship a static HTML file for local play. Shared scores or cross-device profiles require a separate Node export with a persistent file. The host owns identity and storage. Game code stays inside a sandboxed worker and receives only selected checkpoint values. Scores are self-reported and suitable for casual games. A private player code trades recovery and moderation features for a small deployment with no mail service. No game export needs a model key.

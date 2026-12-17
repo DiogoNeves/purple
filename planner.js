@@ -121,7 +121,7 @@ export function studioRequest({ brief, decisions, modules, action, history, engi
   const document = action.type === 'artefact';
   const planningOnly = action.type === 'foundations' || action.type === 'aspect' || (action.aspect && action.aspect !== 'Game');
   const fields = {
-    nodes: { type: 'array', minItems: foundation ? 3 : action.type === 'aspect' ? 1 : 0,
+    nodes: { type: 'array', minItems: foundation ? 3 : ['aspect','deepen'].includes(action.type) ? 1 : 0,
       maxItems: foundation ? 3 : 4, items: studioNode },
     reframes: { type: 'array', maxItems: 3, items: object({ id: string, decision: studioNode }) },
   };
@@ -144,6 +144,7 @@ Use the specified engine exactly. If auto, infer canvas or three from the brief.
 ${interview}
 ${foundation ? foundations + ' Build a small playable hypothesis now. Describe what is provisional in the reply.' : ''}
 On choose implement the selection including custom answers. Keep existing working code when a decision only sets direction. While foundations are open prioritise reframing the next one over adding detail. Use edits only for explicit changes in chat. Never edit decisions outside Game.
+On deepen ask one or two NEW specific follow-up questions under the selected answer about action.message. Go down to concrete values, boundary cases or individual fields. No code or edits until the user answers.
 When returning to an earlier answer, honour decisions saved under that branch and retire incompatible behavior from the old branch.
 If chatting, answer the request, change as many systems as necessary and include edits for affected existing decisions using their exact IDs and proposed answer text. For advice only use empty edits, nodes and modules. For new features suggest relevant questions.
 Mark costly-to-reverse decisions critical. Leave those open with a provisional playable treatment until a person selects. For reversible details implement the recommended first option as a default. Explain tradeoffs concisely. Make questions and answers short.
@@ -151,6 +152,7 @@ If delegating, implement only the specified reversible choice and respect all ot
 Return title, engine, decisions, edits, a brief plain language reply and controls, then game modules.
 Game modules are plain JavaScript source fragments concatenated in order inside ONE strict function. Use short stable ids like state, logic, art, frame. All share one scope. On revision return ONLY changed or new modules, fully replacing each changed fragment. Keep module order. Use functions for forward references.
 Host provides canvas (960x600 OffscreenCanvas), W=960, H=600, keys (Set of KeyboardEvent.code strings held), pressed (Set of codes just pressed), pointer ({x,y,down,clicked,dx,dy,wheel}, with drag deltas per frame, in canvas coordinates). Define function frame(dt) called every frame with delta seconds. Draw the entire scene each frame. Initialize state outside frame. No imports, networking, eval, DOM, external resources, timers, message APIs or animation loop. Never redeclare host variables. No markdown.
+Host provides purpleRun. For all games implement an end condition and call purpleRun.finish(integerScore, wonBoolean) once on win or loss. Stop updating after finish and offer keyboard/tap restart in raw preview. Respect action.release. At meaningful checkpoints call purpleRun.save({wave,score,shields}) using applicable fields from action.release.fields, all nonnegative integers up to 999999999. Restore each independently from purpleRun.resume with safe defaults and range checks. Explain actual fields used. The host handles names, score ranking, storage and replay. Never collect personal data. For unrelated genres suggest better fields for Publish.
 Canvas engine provides ctx (2D). For three, the host already provides THREE (r186 core), WebGLRenderer renderer, Scene scene, PerspectiveCamera camera and ctx (2D transparent overlay cleared automatically each frame for HUD only). Use actual meshes and lights. Never redeclare those variables, create a renderer or call renderer.render. The host renders scene with camera automatically after frame(dt). Use Y up, camera framing, depth, materials, atmosphere, grounded lighting and distinctive silhouettes. Reuse geometries and materials, avoid per-frame mesh creation. Use only built-in core APIs, no loaders or addons. Keep HUD labels large enough to read in a small preview.
 Give the game a distinctive, cohesive visual style, polished readable rendering, clear controls, keyboard AND pointer/touch play. Avoid intro screens. Always show a playable scene immediately. Use the code budget for genuine depth, readable focused modules and visuals, up to 5000 code tokens initially. Do not implement unrelated features. Never claim to have tested it.`,
     text: { format: { type: 'json_schema', name: 'game_studio', strict: true,

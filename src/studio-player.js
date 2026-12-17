@@ -22,7 +22,12 @@ function workerHost(create, engine) {
         camera.position.set(0, 5, 10);
         camera.lookAt(0, 0, 0);
       }
-      const tick = create(canvas, ctx, W, H, keys, pressed, pointer, engine, scene, camera, renderer);
+      const session = {
+        resume: data.resume,
+        save: value => self.postMessage({type:'save',value}),
+        finish: (score,win=false) => self.postMessage({type:'finish',score,win}),
+      };
+      const tick = create(canvas, ctx, W, H, keys, pressed, pointer, session, engine, scene, camera, renderer);
       render = input => {
         keys.clear();
         pressed.clear();
@@ -40,7 +45,7 @@ function workerHost(create, engine) {
   };
 }
 
-function stage(source) {
+function stage(source, resume) {
   const canvas = document.querySelector('canvas');
   const keys = new Set(), pressed = new Set();
   const pointer = { x: 0, y: 0, dx: 0, dy: 0, wheel: 0, down: false, clicked: false };
@@ -72,6 +77,7 @@ function stage(source) {
     worker.onerror = event => { event.preventDefault(); fail(); };
     worker.onmessage = event => {
       if (event.data === 'no-webgl') return fail('no-webgl');
+      if (['save','finish'].includes(event.data?.type)) notify(event.data);
       if (event.data !== 'paint') return;
       clearTimeout(timer);
       if (!canvas.dataset.ready) {
@@ -82,7 +88,7 @@ function stage(source) {
     };
     const surface = canvas.transferControlToOffscreen();
     const hud = document.querySelector('#hud')?.transferControlToOffscreen();
-    worker.postMessage({ canvas: surface, hud }, hud ? [surface, hud] : [surface]);
+    worker.postMessage({ canvas: surface, hud, resume }, hud ? [surface, hud] : [surface]);
     draw(performance.now());
   } catch { fail(); }
   window.onkeydown = event => {
@@ -128,7 +134,7 @@ export function loadThree() {
 
 export function playerDocument(modules, engine = '') {
   const code = modules.map(item => item.code).join('\n;\n');
-  const params = engine ? ',THREE,scene,camera,renderer' : '';
+  const params = engine ? ',purpleRun,THREE,scene,camera,renderer' : ',purpleRun';
   const worker = `"use strict";
 ${engine}
 ;(${workerHost.toString()})(function(canvas,ctx,W,H,keys,pressed,pointer${params}){
@@ -139,6 +145,6 @@ ${code}
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <style>body{margin:0;background:#181626;display:grid;place-items:center;height:100dvh}canvas{grid-area:1/1;width:min(100vw,160dvh);aspect-ratio:8/5;outline:none;touch-action:none}#hud{pointer-events:none}output{position:absolute;color:white;font:16px system-ui;pointer-events:none}</style>
 <canvas tabindex="0" width="960" height="600"></canvas>${engine ? '<canvas id="hud" width="960" height="600"></canvas>' : ''}<output></output>
-<script>(${stage.toString()})(${JSON.stringify(worker).replaceAll('<','\\u003c')})</script>`;
+<script>(${stage.toString()})(${JSON.stringify(worker).replaceAll('<','\\u003c')},/*resume*/{})</script>`;
   return html;
 }

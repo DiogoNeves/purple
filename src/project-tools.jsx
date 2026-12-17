@@ -35,7 +35,7 @@ export function ProjectTools({ project, aspect, select, develop, busy, save, dow
         placeholder={adding ? 'Marketing, accessibility…' : 'Describe a draft, e.g. store page copy…'} />
       <button className="quiet">{adding ? 'Add aspect' : 'Draft'}</button>
     </form>}
-    {aspect === 'Game' && !project.nodes.some(node => node.foundation) &&
+    {aspect === 'Game' && !project.starter && !project.nodes.some(node => node.foundation) &&
       <button className="quiet" disabled={busy} onClick={() => develop({ type: 'foundations', message: 'Define vision, scope and implementation' })}>
         Define vision, scope and implementation
       </button>}

@@ -1,9 +1,13 @@
-import { aiFetch } from './ai';
+import './studio.css';
+import { starfall, editStarter } from './starfall';
+import { Publish, ReleaseSummary } from './publish';
+import { rulesFor, releaseDocument } from './release';
+import { aiFetch, localServer } from './ai';
 import { Study } from './study';
 import { descendants, lineage, nextDelegated } from './branch';
 import { Settings } from './settings';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Scale, GitBranch, Maximize2, LoaderCircle, ChevronDown, ChevronRight, Download, RotateCcw, Send, Sparkles, Undo2, Workflow } from 'lucide-react';
+import { Scale, GitBranch, Maximize2, LoaderCircle, ChevronDown, ChevronRight, Download, RotateCcw, Send, Sparkles, Undo2, Gamepad2, Rocket } from 'lucide-react';
 import { ProjectTools, Connections } from './project-tools';
 import { activeDecisions, aspectOf, aspects, revise } from './studio-model';
 import { loadThree, playerDocument } from './studio-player';
@@ -21,7 +25,7 @@ function saveFile(name, source, type) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10000);
 }
 
-function Player({ game, result }) {
+function Player({ game, result, publishing, onSource }) {
   const frame = useRef(null);
   const [source, setSource] = useState('');
   const is3D = game.engine === 'three';
@@ -41,20 +45,24 @@ function Player({ game, result }) {
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
   }, [result]);
+  useEffect(() => { onSource(html); },[html]);
+  const page = useMemo(() => publishing ? releaseDocument(html,{...rulesFor(game),preview:true}) : html,[publishing,html,game]);
   if (!html) return <p role="status">Loading Three.js…</p>;
   return <>
-    <iframe ref={frame} key={restart} title="Playable game" sandbox="allow-scripts" srcDoc={html} />
-    <p>{game.controls}</p>
+    <iframe ref={frame} key={restart} title="Playable game" sandbox={publishing ? "allow-scripts allow-forms" : "allow-scripts"} srcDoc={page} />
+    {publishing ? <ReleaseSummary game={game}/> : <p>{game.controls}</p>}
     <div className="browser-output">
       <button className="quiet" onClick={() => { frame.current.focus(); frame.current.requestFullscreen?.(); }}><Maximize2 /> Full screen</button>
       <button className="quiet" onClick={() => setRestart(n => n + 1)}><RotateCcw /> Restart</button>
-      <button className="quiet" onClick={() => saveFile('game.html', html, 'text/html')}><Download /> Download HTML</button>
+      {!publishing && <button className="quiet" onClick={() => saveFile('game.html', html, 'text/html')}><Download /> Raw HTML</button>}
     </div>
   </>;
 }
 
 export function Studio({ previous, previousBrief }) {
   const [game, setGame] = useState(() => load(key));
+  const [publishing,setPublishing] = useState(false);
+  const [source,setSource] = useState('');
   const [past, setPast] = useState([]);
   const [starting, setStarting] = useState(!game);
   const [engine, setEngine] = useState('auto');
@@ -160,6 +168,11 @@ export function Studio({ previous, previousBrief }) {
     }
     else if (action?.id) {
       const target = active.find(node => node.id === action.id);
+      if (action.type==='deepen') {
+        const child = next.nodes[game.nodes.length];
+        setOpen(old=>({...old,[child.id]:true}));
+        requestAnimationFrame(()=>document.getElementById('row-'+child.id)?.focus());
+      }
       const follow = target?.foundation && action.answer && next.nodes.find(node => node.foundation && (!node.answer || node.review));
       if (follow) {
         setZoom(null);
@@ -177,7 +190,8 @@ export function Studio({ previous, previousBrief }) {
   async function develop(action) {
     if (pending) return;
     action = { aspect: starting || action.type === 'convert' ? 'Game' : aspect, ...action };
-    const project = current ?? { brief: action.message, nodes: [], history: [], modules: [] };
+    const project = current ?? { id: crypto.randomUUID(), brief: action.message, nodes: [], history: [], modules: [] };
+    if (action.aspect === 'Game') action.release = rulesFor(project);
     const evidence = project.studies?.[action.id];
     if (evidence?.results && action.type !== 'study') {
       action = { ...action, evidence: { metric: evidence.plan.metric, method: evidence.plan.method,
@@ -212,6 +226,7 @@ export function Studio({ previous, previousBrief }) {
         return;
       }
       const next = revise(project, graph, action);
+      if (action.type==='deepen' && next.nodes.length===project.nodes.length) throw new Error('No new question arrived. Try naming a more specific detail.');
       if (next.modules !== project.modules) setCandidate(next);
       else accept(next, action);
     } catch (err) {
@@ -254,6 +269,8 @@ export function Studio({ previous, previousBrief }) {
     if (!answer || pending || (!node.review && node.answer === answer)) return;
     const hidden = node.answer && node.answer !== answer && active.some(child => child.parent === node.id + '/' + node.answer);
     if (hidden && !window.confirm('Switch this branch? Its follow-ups will be set aside. You can undo this revision.')) return;
+    const edited = editStarter(game,node,answer);
+    if (edited) { accept(edited,{id:node.id,answer}); return; }
     develop({ type: 'choose', id: node.id, answer, message: node.question + ' → ' + answer });
   }
 
@@ -335,6 +352,7 @@ export function Studio({ previous, previousBrief }) {
             <input name="custom" aria-label={'Custom answer for ' + node.question} placeholder="Your own option…" maxLength={400} disabled={!!pending} required />
             <button className="quiet" disabled={!!pending}>Try it</button>
           </form>
+          <details className="decision-tools-more"><summary>Compare, delegate or link</summary>
           <div className="branch-tools">
             <button className="quiet" disabled={!!pending} aria-expanded={studyId === node.id && !!current.studies?.[node.id]}
               onClick={() => current.studies?.[node.id] ? setStudyId(studyId === node.id ? null : node.id) : gather(node)}>
@@ -343,12 +361,20 @@ export function Studio({ previous, previousBrief }) {
             <button className="quiet" disabled={!!pending} onClick={() => delegate(node)}
               title="Follow recommended reversible choices. Stop at a critical decision or six steps."><GitBranch /> Delegate branch</button>
           </div>
-          {changing && progress()}
+
           {studyId === node.id && current.studies?.[node.id] && <Study node={node} study={current.studies[node.id]}
             record={study => saveStudy(node.id, study)} refresh={() => gather(node)} disabled={!!pending} />}
           <Connections item={node} project={current} jump={jump} busy={!!pending} save={accept} />
-          {node.answer && <button className="next" disabled={!!pending} onClick={() =>
-            develop({ type: 'deepen', id: node.id, message: 'Find another decision under ' + node.question + ' → ' + selected })}>Explore further</button>}
+          </details>
+          {changing && progress()}
+          {node.answer && <form className="own-choice deepen" onSubmit={event=>{
+            event.preventDefault();
+            const detail=event.currentTarget.elements.detail.value.trim();
+            develop({type:'deepen',id:node.id,message:detail || 'Find another decision under '+node.question+' → '+selected});
+          }}>
+            <input name="detail" aria-label={'Go deeper into '+node.question} maxLength={400} placeholder="What should we decide next?" disabled={!!pending}/>
+            <button className="quiet" disabled={!!pending}>Explore further</button>
+          </form>}
           {!!count && tree(branch)}
         </div>}
       </li>;
@@ -356,22 +382,41 @@ export function Studio({ previous, previousBrief }) {
   }
 
   return <>
-    <header className="topbar"><span className="brand"><Workflow /> Purple</span>
+    <header className="topbar studio-bar"><img width="108" alt="purple." src="./brand/purple-wordmark.svg" />
       <div className="toolbar"><Settings />
         {previous && <a className="quiet" href="#game">{previous}</a>}
         <a className="quiet" href="#little-worlds">Little Worlds</a>
-        {current && <button className="quiet" disabled={!!pending} onClick={() => { setStarting(true); setMessage(''); setError(''); }}>New game</button>}
+        {current && <button className="quiet" disabled={!!pending} onClick={() => { setPublishing(false); setStarting(true); setMessage(''); setError(''); }}>New game</button>}
       </div>
     </header>
     <main className={starting && !pending ? 'planner plan-start studio' : 'workspace studio'}>
       <section>
         <h1 id="game-title" tabIndex={-1}>{current?.title ?? preview?.title ?? 'What game are you imagining?'}</h1>
-        {starting && !pending && <p>Describe the experience you want. Start with as little as a single idea.</p>}
+        {starting && !pending && <p>Describe a game, shape the rules and publish a playable web page.</p>}
+        {current && <nav className="studio-tabs" aria-label="Workspace">
+          <button aria-pressed={!publishing} disabled={!!pending} onClick={()=>setPublishing(false)}><Gamepad2/>Design</button>
+          <button aria-pressed={publishing} disabled={!!pending} onClick={()=>setPublishing(true)}><Rocket/>Publish</button>
+          <button className="quiet" disabled={!!pending || !past.length} onClick={() => {
+            const prior = past.at(-1);
+            try { localStorage.setItem(key, JSON.stringify(prior)); } catch { setError('Storage full. Undo lasts until reload.'); }
+            if (!aspects(prior).includes(aspect)) switchAspect('Game');
+            setGame(prior); setPaused(null); setNotice(''); setZoom(null); setStudyId(null); setPast(past.slice(0, -1));
+          }}><Undo2 /> Undo</button>
+          <button className="quiet" onClick={() => saveFile('project.json', JSON.stringify(current, null, 2), 'application/json')}>Export project</button>
+        </nav>}
+        {error && <p role="alert">{error}</p>}
+        {publishing && current ? <Publish game={current} save={accept} html={source} download={saveFile} integrate={()=>{
+          setPublishing(false); switchAspect('Game');
+          setMessage('Connect this game to my release settings. Implement a finish event, scoring and checkpoints for the selected fields. Explain when each field is saved and restored.');
+        }}/> : <>
         {current && <ProjectTools project={current} aspect={aspect} select={switchAspect} develop={develop}
           busy={!!pending || !!batch} save={accept} download={saveFile} jump={jump} />}
-        {current && !focused && <details><summary>{aspect} chat · {history.length}</summary>
+        {current && !focused && !!history.length && <details><summary>{aspect} chat · {history.length}</summary>
           {history.map((item, i) => <div key={i}><strong>{item.request}</strong><p>{item.reply}</p></div>)}</details>}
         {current && !focused && !pending && <p>{history.at(-1)?.reply}</p>}
+        <details className="composer" key={current?.id ?? current?.title ?? 'start'} open={!current?.starter || !!message || !!pending}>
+          {current && <summary>Direct a change with AI</summary>}
+          {!current && <summary hidden/>}
         <form className="game-chat" onSubmit={event => {
           event.preventDefault();
           if (!message.trim() || pending) return;
@@ -384,7 +429,7 @@ export function Studio({ previous, previousBrief }) {
               <label key={id}><input type="radio" className="visually-hidden" checked={engine === id}
                 disabled={!!pending} onChange={() => setEngine(id)} name="engine" /><span>{title}</span></label>)}
           </fieldset>}
-          <textarea autoFocus aria-label={starting ? 'Game idea' : aspect + ' chat'} rows={starting ? 4 : focused ? 1 : 2} disabled={!!pending}
+          <textarea autoFocus={starting} aria-label={starting ? 'Game idea' : aspect + ' chat'} rows={starting ? 4 : focused ? 1 : 2} disabled={!!pending}
             value={message} maxLength={2000} onChange={event => setMessage(event.target.value)}
             placeholder={starting ? 'What should it feel like to play?' : aspect === 'Game' ? 'Ask a question or change the game…' : 'Discuss ' + aspect + '…'}
             onKeyDown={event => {
@@ -393,29 +438,24 @@ export function Studio({ previous, previousBrief }) {
               }
             }} />
           <div className="plan-actions">
-            <small>OpenAI receives your brief, game code, decisions and recent chat.</small>
+            <small>{!localServer && 'Use your own key. '}OpenAI receives your brief, game code, decisions and recent chat.</small>
             {pending ? <button type="button" className="secondary" onClick={stop}>Stop</button>
               : <button className="primary" disabled={!message.trim()}><Send />{starting ? 'Start game' : 'Send'}</button>}
           </div>
         </form>
+        </details>
         {starting && !pending && <>
+          <button className="starter" onClick={() => {
+            if (game && !confirm('Replace the saved game with Starfall? Export your project first to keep a copy.')) return;
+            accept(starfall(),{type:'start'});
+          }}><span className="orbit" aria-hidden="true">✦</span><span><strong>Remix Starfall</strong><small>Three waves · Scores and saves · No key needed</small></span><ChevronRight/></button>
           {game && <button className="quiet" onClick={() => { setStarting(false); setMessage(''); }}>Resume {game.title}</button>}
           {previousBrief && <button className="quiet" onClick={() => setMessage(previousBrief)}>Use brief from {previous}</button>}
           {prior && prior.brief !== previousBrief && <button className="quiet" onClick={() => setMessage(prior.brief)}>Use brief from {prior.title}</button>}
           {prior && <a className="quiet" href="#plans">Previous graph</a>}
         </>}
-        {error && <p role="alert">{error}</p>}
         {pending && !pending.id && progress()}
         {current && <>
-          <div className="plan-actions">
-            <button className="quiet" disabled={!!pending || !past.length} onClick={() => {
-              const prior = past.at(-1);
-              localStorage.setItem(key, JSON.stringify(prior));
-              if (!aspects(prior).includes(aspect)) switchAspect('Game');
-              setGame(prior); setPaused(null); setNotice(''); setZoom(null); setStudyId(null); setPast(past.slice(0, -1)); setError('');
-            }}><Undo2 /> Undo revision</button>
-            <button className="quiet" onClick={() => saveFile('project.json', JSON.stringify(current, null, 2), 'application/json')}>Export project</button>
-          </div>
           {focused && <nav className="outline-path studio-path" aria-label="Decision path">
             <button className="quiet" onClick={() => focusBranch(null)}>All decisions</button>
             {path.map(item => <span className="outline-crumb" key={item.id}><ChevronRight />
@@ -428,10 +468,11 @@ export function Studio({ previous, previousBrief }) {
           </button>}
           {tree()}
         </>}
+        </>}
       </section>
       {(!starting || pending) && <section className="preview panel">
-        <div className="panel-heading"><h2>Live preview</h2>
-          {current && !pending && <select aria-label="Renderer" className="renderer" value={current.engine ?? 'canvas'}
+        <div className="panel-heading"><h2>{publishing?'Release preview':'Live preview'}</h2>
+          {current && !pending && !publishing && <select aria-label="Renderer" className="renderer" value={current.engine ?? 'canvas'}
             onChange={event => {
               const next = event.target.value;
               if (window.confirm('Rebuild the game for this renderer? Purple will keep your decisions and replace the game code after a successful first frame.')) {
@@ -440,7 +481,7 @@ export function Studio({ previous, previousBrief }) {
             }}><option value="canvas">2D Canvas</option><option value="three">3D Three.js</option></select>}
           {pending && <small className="revision-line"><LoaderCircle aria-hidden="true" /> {stage}</small>}
         </div>
-        {view ? <Player key={view.build ?? 0} game={view} result={state => {
+        {view ? <Player publishing={publishing} onSource={setSource} key={view.build ?? 0} game={view} result={state => {
           if (state === 'ready' && candidate) accept(candidate);
           if (state !== 'ready') {
             setError(state === 'no-webgl' ? 'This browser needs WebGL 2 for 3D games.' : state === 'unavailable'

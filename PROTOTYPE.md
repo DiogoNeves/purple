@@ -31,7 +31,7 @@ Choose Auto, 2D Canvas or 3D Three.js. Switching renderers rebuilds the game cod
 
 ## Earlier preset projects
 
-The earlier preset builder at #classic opens with a playable starter. Describe a platformer, an isometric adventure or a 3D temple explorer. **Start game** streams playable decisions into the preview. **Download draft** saves a standalone HTML file at any time. **Compile** reviews consequential choices and saves a build. The public static site still opens Little Worlds.
+The earlier preset builder at #classic opens with a playable starter. Describe a platformer, an isometric adventure or a 3D temple explorer. **Start game** streams playable decisions into the preview. **Download draft** saves a standalone HTML file at any time. **Compile** reviews consequential choices and saves a build. Open #little-worlds for the preset demo.
 
 Use game chat to ask a question or propose several changes together. The local server sends the message, up to four recent turns, current choices and available option names to OpenAI. The response can select existing presets, including custom variants. Changes are drafts. Use **Stop** during generation or **Undo chat changes** before making another edit. Game requests share the 100-attempt ledger with reviews and previous projects. Each allows up to 16,000 input bytes and 1,800 output tokens.
 
@@ -69,7 +69,7 @@ Open **Settings** to encrypt a personal OpenAI key with a passphrase. The browse
 
 Browser requests go directly to OpenAI and use the visitor’s account. The development server’s shared attempt limit applies only to its own key. A locked browser key blocks AI calls until unlocked or removed. The public build contains no development proxy client.
 
-Enable the local commit check with `git config --local core.hooksPath .githooks`. Run `node scripts/check-secrets.mjs --history --dist` after building. Add `--keychain` on macOS to compare against the actual saved key locally. The scan checks known patterns and cannot detect every encoding or prevent someone bypassing a hook.
+Enable the local commit and pre-push checks with `git config --local core.hooksPath .githooks`. Run `node scripts/check-secrets.mjs --history --dist` after building. Add `--keychain` on macOS to compare against the actual saved key locally. The scan checks known patterns and cannot detect every encoding or prevent someone bypassing a hook.
 
 ## Keyboard controls
 
@@ -79,3 +79,15 @@ Enable the local commit check with `git config --local core.hooksPath .githooks`
 - Open a tool with **Enter** to move into its card. **Esc** dismisses the card and returns focus to the tool. It also closes expanded options when focus is inside them.
 - **⌘/Alt+.** zooms into the current outline row and **⌘/Alt+,** returns to its parent.
 - Use **Play with keyboard** or focus the game surface to play. The preview shows when the game owns the keyboard. **Esc** returns focus to your decision row. On phones, use the touch controls.
+
+## Publish a web game
+
+Start with **Remix Starfall** to try a complete game without AI. Choose a flight length, then change the shields and star reward for a three-wave flight. Select **Publish**. Try **Named guests**, keep wave and score, and uncheck shields. Play through one wave, use Menu and continue under the same name. The preview uses temporary data and simulates online choices. A change to release settings restarts the playtest.
+
+For generated games, type a specific follow-up under an answered decision. In Publish, add named numeric fields. Use the prepared Game chat request to connect missing support. The checks look for code references and cannot establish game semantics. Test the actual export. Game code reads purpleRun.resume, calls purpleRun.save with selected nonnegative integer fields at checkpoints and calls purpleRun.finish(score, won) once at the end. A completed run clears its checkpoint.
+
+- Solo and local guests can download index.html and deploy to static hosting. Browser saves are per origin and project. A guest name on a shared device is not authentication.
+- Shared rankings or returning players download game.mjs. Run with Node 24 using `node game.mjs`. The server defaults to 127.0.0.1 port 3000. Use PORT, HOST and SCORES_FILE for deployment. Use a dedicated HTTPS origin, a single process and a private persistent disk. Keep the data file outside public folders and Git. Changing game identity or scoring policy can require another file.
+- Returning players keep a private random code. Anyone with that code can access the profile. There is no email recovery. The server stores a hash, display name, best result and latest allowed checkpoint. Rankings trust the client. The sample host limits profiles to 1,000 and writes to 60 requests per minute per connecting address. Review abuse controls, retention and backups before wider use.
+
+Run `npm run build`, `node --test scripts/*.test.mjs` and `node scripts/release-check.mjs` with Playwright Chromium installed. The last check uses loopback and temporary data.
