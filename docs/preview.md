@@ -2,7 +2,7 @@
 
 ## Codex Cloud
 
-Create a private [Codex Cloud environment](https://learn.chatgpt.com/docs/environments/cloud-environments) named **Purple Prototype** and select **DiogoNeves/purple-prototype**. Use Node 24, the version in `.nvmrc`. The app requires no credentials or environment variables.
+Create a private [Codex Cloud environment](https://learn.chatgpt.com/docs/environments/cloud-environments) named **Purple** and select **DiogoNeves/purple**. Use Node 24, the version in `.nvmrc`. The app requires no credentials or environment variables.
 
 Use this as the install script from the repository checkout:
 

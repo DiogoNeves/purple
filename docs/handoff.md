@@ -1,4 +1,4 @@
-# Purple prototype handoff
+# Purple handoff
 
 Read [AGENTS.md](../AGENTS.md), [the prototype goals](../PROTOTYPE.md), [the decision log](../DECISIONS.md), and [TODO.md](../TODO.md). Use [Preview and capture](preview.md) for the cloud setup and review artifacts.
 
@@ -18,4 +18,4 @@ Review the game-type branch, zooming, and option entry on desktop and phone. The
 
 ## Starter prompt
 
-> Continue the Purple prototype with me. Read AGENTS.md and docs/handoff.md. Run Little Worlds and open the HTTP preview on 4173. Start with the platformer and show how to turn it into an island adventure.
+> Continue Purple with me. Read AGENTS.md and docs/handoff.md. Run Little Worlds and open the HTTP preview on 4173. Start with the platformer and show how to turn it into an island adventure.
