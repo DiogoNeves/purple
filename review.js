@@ -63,7 +63,7 @@ export function reviewPlugin() {
             if (body.length > 70000) return res.writeHead(413).end();
           }
           const payload = JSON.parse(body);
-          const { request, studio, planning, game, status } = prepare(payload);
+          const { request, studio, planning, game, status } = prepare(payload, process.env.VITE_COMPILER_MODEL);
           if (status) return res.writeHead(status).end();
           const key = await reviewKey();
           if (!key) return res.writeHead(503).end();

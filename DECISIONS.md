@@ -245,3 +245,7 @@ A detailed game brief can already contain settled decisions. Show explicit excer
 Offer branch tools on hover, keyboard focus and touch. Preview the impact on known branches and linked drafts before switching. Play variants from the same saved project. Keep trial builds in memory and adopt the selected build only on request. Starfall can do this locally. A generated alternative can cost one model request and starts a new run. The preview cannot predict new dependencies the next generation may introduce.
 
 Keep release choices on compact rows where they fit. Preserve touch targets and wrap controls on small screens.
+
+## 0031 — Select the build model separately
+
+Keep the existing interview model for interactive decisions. Allow the operator to set VITE_COMPILER_MODEL for the first playable build, renderer conversions and explicit compilation. This public model ID must support OpenAI Responses streaming and strict structured output. The server ignores client model overrides. Preserve the existing fallback and output ceiling until quality and cost have been measured.
