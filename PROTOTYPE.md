@@ -13,7 +13,7 @@ Purple is a way to make and test decisions while developing a project. Use this 
 
 ## Start a browser game
 
-Open the local development app at http://127.0.0.1:4173/ and describe a game. There is no genre picker. GPT-6.1 Terra streams the first design questions and writes a playable prototype. A reversible answer can start as an AI default. A critical decision stays open even when the prototype needs a provisional rule to run.
+Open the local development app at http://127.0.0.1:4173/ and describe a game. There is no genre picker. By default GPT-6.1 Terra streams the first design questions and writes a playable prototype. A reversible answer can start as an AI default. A critical decision stays open even when the prototype needs a provisional rule to run.
 
 Start with **Vision**, **Scope** and **Implementation**. The first playable draft is a hypothesis. On older projects use **Define vision, scope and implementation** to add this interview without rebuilding. An answer can change how the next question is asked.
 
@@ -21,13 +21,21 @@ Start with **Vision**, **Scope** and **Implementation**. The first playable draf
 
 Use **+ Aspect** to open another line of questions, such as Marketing. **+ Artefact** creates a Markdown draft in the selected aspect. Save edits before switching aspects. Download individual drafts or export the entire project including dependencies and drafts. Only the Game aspect changes playable code.
 
-Choose an answer or type your own. Each revision sends the active decisions, brief, current game modules, requested change and recent chat to OpenAI. New questions appear beneath the choice that prompted them. **Explore further** asks for another layer. Use chat for cross-cutting changes. **Undo revision** keeps up to 16 prior snapshots in this session. The browser saves one current studio game locally. **Export project** downloads its decisions, history and code as JSON. **Download HTML** saves the playable build.
+For generated games, choose several answers locally. **Compile** sends the net changes since the last accepted build, including retired and restored answers, with the brief, engine, release settings and current code. It omits chat and unchanged decisions. The preview keeps running the last build while you choose. Inspect the input size before compiling. The comparison uses UTF-8 JSON bytes, excluding instructions and schema. Actual token counts appear when OpenAI reports them. Failed attempts may still cost money. Retry or **Discard changes** even after a reload.
+
+Turn on **Ask AI after each choice** for an adaptive interview with immediate revisions. This mode, chat and planning tools send active decisions, the brief, current game modules, requested change and recent chat to OpenAI. Starfall keeps its local preset behaviour. New questions appear beneath the choice that prompted them. **Explore further** asks for another layer. Use chat for cross-cutting changes. **Undo revision** keeps up to 16 prior snapshots in this session. The browser saves one current studio game locally. **Export project** downloads its decisions, history and code as JSON. **Download HTML** saves the playable build.
 
 Click a bullet to focus a decision. Use the path to return, or use Command/Alt with period and comma on a row. **Delegate branch** follows reversible defaults, including newly opened questions. It pauses for a human at an unanswered critical decision. **Resume delegation** returns to the original branch. Review after six steps per batch. Each step can cost an AI request. Undo restores the state before that batch.
 
 **Trade-offs & test** requests an option comparison and a proposed simulation. Inspect its assumptions and code before running it. Local trials use the same seeds for each option. Results inform the next choice and expire when the game changes. A tie can mean the test missed a difference.
 
 Choose Auto, 2D Canvas or 3D Three.js. Switching renderers rebuilds the game code while keeping decisions. Three.js requires WebGL2 and uses the bundled core library. Generated games use a 960 × 600 canvas with keyboard and pointer input. The player needs OffscreenCanvas support. Each request has a 68,000-byte input limit and 8,000 output tokens and reserves three of the same 100 local review slots when using the local server key. The app checks that the first frame runs. Playtest the rules and controls after each change.
+
+### Compiler configuration
+
+Set the public environment variable `VITE_COMPILER_MODEL` in the shell before starting the development server or building the static app. Use an OpenAI model ID available to your account that supports Responses streaming and strict JSON schemas. Never put a key in this variable. It applies to Start game, Compile and renderer conversions. Other requests retain the interview model. No automatic paid retry occurs.
+
+Run `node scripts/compiler.test.mjs` for a reproducible size comparison. With the local app on port 4173 and Playwright Chromium installed, run `node scripts/compile-check.mjs` for a mocked browser check.
 
 ## Earlier preset projects
 

@@ -51,6 +51,11 @@ function choose(node, answer) {
 }
 
 export function revise(previous, graph, action) {
+  if (action.type === 'compile') {
+    const { baseline, beforeDraft, ...compiled } = previous;
+    previous = compiled;
+    graph = { nodes: graph.nodes, modules: graph.modules, reply: graph.reply, controls: graph.controls, edits: [] };
+  }
   const aspect = action.aspect ?? 'Game';
   const planning = aspect !== 'Game' || ['foundations','artefact','aspect','deepen'].includes(action.type);
   if (planning) graph = { ...graph, modules: [], controls: '', engine: previous.engine, edits: [] };

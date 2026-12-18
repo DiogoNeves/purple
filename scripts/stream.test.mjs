@@ -41,3 +41,14 @@ test('a game stream previews only complete keys and permits a chat-only reply', 
     if (nodes.length) assert.ok(frames.some(f => f.preview.nodes.length === 1));
   }
 });
+
+test('completed Studio events preserve provider token accounting', async () => {
+  const usage = { input_tokens:1520, input_tokens_details:{cached_tokens:1024}, output_tokens:305 };
+  const events = [
+    {type:'response.output_text.delta',delta:'{"nodes":[],"modules":[]}'},
+    {type:'response.completed',response:{status:'completed',model:'compiler',usage}},
+  ];
+  const frames = [];
+  for await (const frame of planEvents(bytes(events.map(e=>'data: '+JSON.stringify(e)+'\n').join('')),false,true)) frames.push(frame);
+  assert.deepEqual(frames.at(-1).usage, usage);
+});

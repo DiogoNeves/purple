@@ -249,3 +249,9 @@ Keep release choices on compact rows where they fit. Preserve touch targets and 
 ## 0031 — Select the build model separately
 
 Keep the existing interview model for interactive decisions. Allow the operator to set VITE_COMPILER_MODEL for the first playable build, renderer conversions and explicit compilation. This public model ID must support OpenAI Responses streaming and strict structured output. The server ignores client model overrides. Preserve the existing fallback and output ceiling until quality and cost have been measured.
+
+## 0032 — Batch generated game choices against the last working build
+
+Keep the graph and linked review flags in the browser. Capture the active Game answers before the first local edit. Diff by decision ID, including branch removals and restorations. Preserve the baseline through reload and failed first frames. Accepting a compile clears it. Keep the full-context interview available for adaptive questions and dependency analysis. A delta can miss a constraint that the current code does not express.
+
+Send the existing modules because requests are stateless and code fragments share scope. Compare the serialized input against the same request with active decisions and recent chat. Show provider-reported tokens separately. The graph may be a small share of total cost when code or generated output dominates.

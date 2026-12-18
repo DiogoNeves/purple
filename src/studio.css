@@ -133,3 +133,10 @@ body:has(.studio) {
   .release-summary strong {text-align:left}
   .studio:has(.publish) iframe {aspect-ratio:1.12}
 }
+
+.compile-bar {display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:12px 0; font-size:.9rem}
+.compile-bar label {display:flex; align-items:center; gap:6px}
+.compile-bar input {accent-color:#583695}
+.compile-bar button {margin-left:auto}
+.compile-bar details {width:100%; overflow-wrap:anywhere; color:var(--muted)}
+.compile-bar summary {cursor:pointer}

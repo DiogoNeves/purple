@@ -1,4 +1,5 @@
 import './studio.css';
+import { compilePayload, compareInputs, decisionContext, discardDraft, stageChoice } from './compile';
 import { Actions, Consequences, TrialControls, Tradeoffs } from './decision-actions';
 import { starfall, editStarter } from './starfall';
 import { Publish, ReleaseSummary } from './publish';
@@ -62,6 +63,8 @@ function Player({ game, result, publishing, onSource }) {
 
 export function Studio({ previous, previousBrief }) {
   const [game, setGame] = useState(() => load(key));
+  const [immediate, setImmediate] = useState(false);
+  const [usage, setUsage] = useState(null);
   const [publishing,setPublishing] = useState(false);
   const [source,setSource] = useState('');
   const [past, setPast] = useState([]);
@@ -84,6 +87,8 @@ export function Studio({ previous, previousBrief }) {
   const request = useRef(null);
   const [prior] = useState(() => load('purple-plan-v1'));
   const current = starting ? null : game;
+  const buildRequest = useMemo(() => current?.baseline && compilePayload(current, rulesFor(current)), [current]);
+  const sizes = useMemo(() => buildRequest && compareInputs(current, buildRequest), [buildRequest, current]);
   const [tool,setTool] = useState(null);
   const [switching,setSwitching] = useState(null);
   const [experiment,setExperiment] = useState(null);
@@ -152,7 +157,7 @@ export function Studio({ previous, previousBrief }) {
     setError('');
     const risks = active.filter(node => {
       const answer = next.nodes.find(item => item.id === node.id)?.answer;
-      return !starting && node.id !== action?.id && node.risk === 'critical' && answer && answer !== node.answer;
+      return !starting && action?.type !== 'discard' && node.id !== action?.id && node.risk === 'critical' && answer && answer !== node.answer;
     });
     if (risks.length && !window.confirm('Apply these critical decisions?\n\n' + risks.map(node =>
       node.question + ' → ' + next.nodes.find(item => item.id === node.id).answer).join('\n'))) {
@@ -198,12 +203,17 @@ export function Studio({ previous, previousBrief }) {
 
   async function develop(action) {
     if (pending) return;
+    if (buildRequest && action.type !== 'compile') {
+      setError('Compile or undo your pending choices before using another AI tool.');
+      finish();
+      return;
+    }
     if (!action.trial) setExperiment(null);
     action = { aspect: starting || action.type === 'convert' ? 'Game' : aspect, ...action };
     const project = current ?? { id: crypto.randomUUID(), brief: action.message, nodes: [], history: [], modules: [] };
-    if (action.aspect === 'Game') action.release = rulesFor(project);
+    if (action.aspect === 'Game' && action.type !== 'compile') action.release = rulesFor(project);
     const evidence = project.studies?.[action.id];
-    if (evidence?.results && action.type !== 'study') {
+    if (evidence?.results && !['study','compile'].includes(action.type)) {
       action = { ...action, evidence: { metric: evidence.plan.metric, method: evidence.plan.method,
         limitation: evidence.plan.limitation, results: evidence.results } };
     }
@@ -217,9 +227,9 @@ export function Studio({ previous, previousBrief }) {
     try {
       const response = await aiFetch({
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'studio', engine: action.engine ?? (current ? current.engine ?? 'canvas' : engine), brief: project.brief, modules: project.modules, action,
-          decisions: [...new Set([...active, ...branch])].map(({ id, question, answer, parent, risk, options, aspect, foundation, links, review }) =>
-            ({ id, question, answer, parent, risk, aspect: aspect ?? "Game", foundation, links, review, options: options.map(item => item.name) })),
+        body: JSON.stringify(action.type === 'compile' ? buildRequest : { kind: 'studio',
+          engine: action.engine ?? (current ? current.engine ?? 'canvas' : engine), brief: project.brief, modules: project.modules, action,
+          decisions: decisionContext([...new Set([...active, ...branch])]),
           history: project.history.filter(entry => aspectOf(entry) === action.aspect).slice(-3) }),
       });
       if (!response.ok) throw new Error(({
@@ -227,8 +237,9 @@ export function Studio({ previous, previousBrief }) {
         413: 'This project exceeds the current model input budget.', 429: 'Local AI budget reached.',
         503: 'Allow Keychain access or run npm run key:setup.',
       })[response.status] ?? 'Generation failed. Try again.');
-      const { graph } = await readPlan(response.body, setPreview);
+      const { graph, model, usage: tokens } = await readPlan(response.body, setPreview);
       if (controller.signal.aborted) return;
+      setUsage(tokens ? { model, ...tokens } : null);
       if (action.type === 'study') {
         if (!graph.plan || graph.comparisons.length !== action.options.length) throw new Error('Incomplete comparison. Try again.');
         saveStudy(action.id, graph);
@@ -308,10 +319,13 @@ export function Studio({ previous, previousBrief }) {
     }
     const edited = editStarter(game,node,answer);
     if (edited) { accept(edited,{id:node.id,answer}); return; }
-    develop({ type: 'choose', id: node.id, answer, message: node.question + ' → ' + answer });
+    const action = { type: 'choose', id: node.id, answer, message: node.question + ' → ' + answer };
+    if (aspect === 'Game' && !game.starter && (!immediate || buildRequest)) {
+      accept(stageChoice(game, action), action);
+    } else develop(action);
   }
 
-  const stage = pending?.type === 'artefact' ? 'Drafting artefact…' : pending?.type === 'study' ? 'Comparing trade-offs…' : candidate ? 'Checking the first frame…' : preview?.building ? 'Building the game…'
+  const stage = pending?.type === 'compile' ? 'Compiling changes…' : pending?.type === 'artefact' ? 'Drafting artefact…' : pending?.type === 'study' ? 'Comparing trade-offs…' : candidate ? 'Checking the first frame…' : preview?.building ? 'Building the game…'
     : batch ? 'Delegating · ' + (batch.steps + 1) + ' of up to 6…'
     : pending?.trial ? 'Preparing experiment…' : pending?.type === 'choose' ? 'Applying your choice…' : 'Mapping decisions…';
   function stop() { request.current?.abort(); finish(); }
@@ -319,7 +333,7 @@ export function Studio({ previous, previousBrief }) {
     return <div className="incoming revision-progress">
       <div className="revision-line">
         <span role="status"><LoaderCircle aria-hidden="true" /> {stage}</span>
-        {pending.id && <button type="button" className="quiet" onClick={stop}>Stop</button>}
+        {pending.id && pending.type !== 'compile' && <button type="button" className="quiet" onClick={stop}>Stop</button>}
       </div>
       {!!preview?.commitments?.length && <p>From your brief · {preview.commitments.join(' · ')}</p>}
       <ul aria-live="polite">{preview?.nodes.map((node, i) => <li key={i}><strong>{node.question}</strong>
@@ -330,7 +344,7 @@ export function Studio({ previous, previousBrief }) {
   function tree(parent = null) {
     const rows = !parent && focused ? [focused] : active.filter(node => node.parent === parent && aspectOf(node) === aspect);
     return <ul>{rows.map(node => {
-      const changing = pending?.id === node.id && !pending.trial;
+      const changing = pending?.type !== 'compile' && pending?.id === node.id && !pending.trial;
       const expanded = changing || !!open[node.id];
       const Arrow = expanded ? ChevronDown : ChevronRight;
       const applying = changing && pending.answer && !pending.trial;
@@ -373,7 +387,7 @@ export function Studio({ previous, previousBrief }) {
           <Arrow /><span>{node.foundation && <small className="foundation">{node.foundation}</small>}<strong>{node.question}</strong>{selected && ' · ' + selected}</span>
           {node.review && !changing ? <small className="needs-you">Review</small> : changing ? <small className="needs-you">Updating…</small> : <small className={selected ? '' : 'needs-you'}>{node.answer ? node.fromBrief===node.answer ? 'Brief' : count ? count + ' more' : node.delegated ? 'Delegated' : 'Chosen' : selected ? 'AI default' : 'Your call'}</small>}
         </button>
-        <Actions node={node} game={aspect==='Game'} disabled={!!pending} tool={expanded && currentTool}
+        <Actions node={node} game={aspect==='Game'} disabled={!!pending || !!buildRequest} tool={expanded && currentTool}
           toggle={name=>{
             setOpen(old=>({...old,[node.id]:true}));
             setTool(expanded && currentTool===name?null:{id:node.id,name});
@@ -442,7 +456,7 @@ export function Studio({ previous, previousBrief }) {
         {starting && !pending && <p>Describe a game, shape the rules and publish a playable web page.</p>}
         {current && <nav className="studio-tabs" aria-label="Workspace">
           <button aria-pressed={!publishing} disabled={!!pending} onClick={()=>setPublishing(false)}><Gamepad2/>Design</button>
-          <button aria-pressed={publishing} disabled={!!pending} onClick={()=>{setPublishing(true); setExperiment(null)}}><Rocket/>Publish</button>
+          <button aria-pressed={publishing} disabled={!!pending || !!buildRequest} onClick={()=>{setPublishing(true); setExperiment(null)}}><Rocket/>Publish</button>
           <button className="quiet" disabled={!!pending || !past.length} onClick={() => {
             const prior = past.at(-1);
             try { localStorage.setItem(key, JSON.stringify(prior)); } catch { setError('Storage full. Undo lasts until reload.'); }
@@ -451,13 +465,30 @@ export function Studio({ previous, previousBrief }) {
           }}><Undo2 /> Undo</button>
           <button className="quiet" onClick={() => saveFile('project.json', JSON.stringify(current, null, 2), 'application/json')}>Export project</button>
         </nav>}
+        {current && !publishing && !current.starter && aspect === 'Game' && <div className="compile-bar">
+          <label><input type="checkbox" checked={immediate && !buildRequest} disabled={!!pending || !!buildRequest || !!batch}
+            onChange={event => setImmediate(event.target.checked)}/> Ask AI after each choice</label>
+          {!immediate && !buildRequest && <small>Choose locally, then compile together.</small>}
+          {(!immediate || buildRequest) && <button className="primary" disabled={!buildRequest || !!pending || !!batch}
+            onClick={() => develop(buildRequest.action)}>Compile{buildRequest && ' · ' + buildRequest.decisions.length}</button>}
+          {buildRequest && <button className="quiet" disabled={!!pending} onClick={() => {
+            setZoom(null);
+            accept(discardDraft(current), {type:'discard'});
+          }}>Discard changes</button>}
+          {sizes && <small>Compile or discard to resume AI tools and publishing.</small>}
+          {sizes && <details><summary>OpenAI input · {sizes.input.toLocaleString()} bytes vs {sizes.full.toLocaleString()} with full graph and chat</summary>
+            <p>Decision changes use {sizes.delta} bytes vs {sizes.graph} for all active decisions. Both include the brief, release settings and current code. Excludes instructions and schema. Bytes measure size, not price.</p>
+            {buildRequest.decisions.map(item => <p key={item.id}>{item.question} {item.previous && item.previous + ' → '}{item.answer ?? 'Inactive'}</p>)}
+          </details>}
+        </div>}
+        {usage && <small>Last completed request · {usage.model} · {usage.input_tokens} input tokens ({usage.input_tokens_details?.cached_tokens ?? 0} cached) · {usage.output_tokens} output tokens</small>}
         {error && <p role="alert">{error}</p>}
         {publishing && current ? <Publish game={current} save={accept} html={source} download={saveFile} integrate={()=>{
           setPublishing(false); switchAspect('Game');
           setMessage('Connect this game to my release settings. Implement a finish event, scoring and checkpoints for the selected fields. Explain when each field is saved and restored.');
         }}/> : <>
         {current && <ProjectTools project={current} aspect={aspect} select={switchAspect} develop={develop}
-          busy={!!pending || !!batch} save={accept} download={saveFile} jump={jump} />}
+          busy={!!pending || !!batch || !!buildRequest} save={accept} download={saveFile} jump={jump} />}
         {current && !focused && !!history.length && <details><summary>{aspect} chat · {history.length}</summary>
           {history.map((item, i) => <div key={i}><strong>{item.request}</strong><p>{item.reply}</p></div>)}</details>}
         {current && !focused && !pending && <p>{history.at(-1)?.reply}</p>}
@@ -487,7 +518,7 @@ export function Studio({ previous, previousBrief }) {
           <div className="plan-actions">
             <small>{!localServer && 'Use your own key. '}OpenAI receives your brief, game code, decisions and recent chat.</small>
             {pending ? <button type="button" className="secondary" onClick={stop}>Stop</button>
-              : <button className="primary" disabled={!message.trim()}><Send />{starting ? 'Start game' : 'Send'}</button>}
+              : <button className="primary" disabled={!!buildRequest || !message.trim()}><Send />{starting ? 'Start game' : 'Send'}</button>}
           </div>
         </form>
         </details>
@@ -501,7 +532,8 @@ export function Studio({ previous, previousBrief }) {
           {prior && prior.brief !== previousBrief && <button className="quiet" onClick={() => setMessage(prior.brief)}>Use brief from {prior.title}</button>}
           {prior && <a className="quiet" href="#plans">Previous graph</a>}
         </>}
-        {pending && !pending.id && progress()}
+        {pending && (!pending.id || pending.type === 'compile') && progress()}
+        {pending?.type === 'compile' && <button className="quiet" onClick={stop}>Stop compilation</button>}
         {current && <>
           {focused && <nav className="outline-path studio-path" aria-label="Decision path">
             <button className="quiet" onClick={() => focusBranch(null)}>All decisions</button>
@@ -510,7 +542,7 @@ export function Studio({ previous, previousBrief }) {
             </span>)}
           </nav>}
           {notice && <p className="branch-notice" role="status">{notice}</p>}
-          {canResume && aspectOf(resumeRoot) === aspect && !pending && <button className="quiet" onClick={() => delegate(resumeRoot)}>
+          {canResume && aspectOf(resumeRoot) === aspect && !pending && !buildRequest && <button className="quiet" onClick={() => delegate(resumeRoot)}>
             <GitBranch /> Resume delegation · {resumeRoot.question}
           </button>}
           {tree()}
@@ -518,8 +550,8 @@ export function Studio({ previous, previousBrief }) {
         </>}
       </section>
       {(!starting || pending) && <section className="preview panel">
-        <div className="panel-heading"><h2>{trial?'Play experiment':publishing?'Release preview':'Live preview'}</h2>
-          {current && !pending && !publishing && !trial && <select aria-label="Renderer" className="renderer" value={current.engine ?? 'canvas'}
+        <div className="panel-heading"><h2>{trial?'Play experiment':publishing?'Release preview':buildRequest?'Last build':'Live preview'}</h2>
+          {current && !pending && !publishing && !trial && !buildRequest && <select aria-label="Renderer" className="renderer" value={current.engine ?? 'canvas'}
             onChange={event => {
               const next = event.target.value;
               if (window.confirm('Rebuild the game for this renderer? Purple will keep your decisions and replace the game code after a successful first frame.')) {
