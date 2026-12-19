@@ -67,7 +67,7 @@ export function compareInputs(project, payload) {
   const full = decisionContext(activeDecisions(project));
   const history = project.history.filter(entry => aspectOf(entry) === 'Game').slice(-3);
   return {
-    delta: bytes(decisions), graph: bytes(full),
+    code: bytes(modules), delta: bytes(decisions), graph: bytes(full),
     input: bytes({ brief, decisions, modules, action, engine }),
     full: bytes({ brief, decisions: full, modules, action, history, engine }),
   };

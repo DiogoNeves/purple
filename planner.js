@@ -138,7 +138,8 @@ Only the delta is visible. A null answer retires the previous choice. If a conse
 
 export function studioRequest({ brief, decisions, modules, action, history, engine }) {
   if (typeof brief !== 'string' || !brief.trim() || !action || typeof action !== 'object') return;
-  const input = JSON.stringify({ brief, decisions, modules, action, history, engine });
+  // Keep shared source ahead of changing decisions for exact-prefix prompt caching.
+  const input = JSON.stringify({ brief, engine, modules, decisions, action, history });
   if (new TextEncoder().encode(input).length > 68000) return;
   if (action.type === 'compile') return compileRequest(input, engine);
   if (action.type === 'study') return studyRequest(input, action);

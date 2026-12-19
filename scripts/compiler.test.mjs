@@ -51,6 +51,10 @@ test('only net changes reach OpenAI, with a consistent size comparison and retry
   const sizes = compareInputs(staged, payload);
   assert.equal(sizes.input, Buffer.byteLength(input));
   assert.ok(sizes.input < sizes.full);
+  assert.equal(sizes.code, Buffer.byteLength(JSON.stringify(project.modules)));
+  const retry = prepare({...payload, decisions:[]}).request.input;
+  assert.ok(retry.startsWith(input.slice(0, input.indexOf('"decisions":'))));
+  assert.ok(input.indexOf('"modules":') < input.indexOf('"decisions":'));
   console.log('40 decision fixture', sizes);
   const next = revise(staged, {nodes:[], modules:[{id:'flight',code:'function frame(){}'}]}, payload.action);
   assert.deepEqual(compilePayload(staged, rulesFor(staged)), payload);
