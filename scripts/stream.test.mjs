@@ -52,3 +52,13 @@ test('completed Studio events preserve provider token accounting', async () => {
   for await (const frame of planEvents(bytes(events.map(e=>'data: '+JSON.stringify(e)+'\n').join('')),false,true)) frames.push(frame);
   assert.deepEqual(frames.at(-1).usage, usage);
 });
+
+test('incomplete Studio generations report usage without accepting the draft', async () => {
+  const response = { model:'compiler', usage:{input_tokens:17,output_tokens:8} };
+  const events = planEvents(bytes('data: '+JSON.stringify({type:'response.incomplete',response})+'\n'), false, true);
+  const frames = [];
+  for await (const frame of events) frames.push(JSON.stringify(frame));
+  const reports = [];
+  await assert.rejects(readPlan(bytes(frames.join('\n')), null, event => reports.push(event)), /Generation stopped/);
+  assert.deepEqual(reports, [response]);
+});

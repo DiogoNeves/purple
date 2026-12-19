@@ -73,7 +73,10 @@ export async function* planEvents(body, game = false, studio = false) {
       if (!Array.isArray(graph.nodes) || (!game && !studio && !graph.nodes.length)) break;
       yield { graph, model: event.response.model, usage: event.response.usage };
       return;
-    } else if (['error', 'response.failed', 'response.incomplete'].includes(event.type)) break;
+    } else if (['error', 'response.failed', 'response.incomplete'].includes(event.type)) {
+      if (studio && event.response?.usage) yield { model: event.response.model, usage: event.response.usage };
+      break;
+    }
   }
 }
 

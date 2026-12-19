@@ -35,6 +35,8 @@ Choose Auto, 2D Canvas or 3D Three.js. Switching renderers rebuilds the game cod
 
 Set the public environment variable `VITE_COMPILER_MODEL` in the shell before starting the development server or building the static app. Use an OpenAI model ID available to your account that supports Responses streaming and strict JSON schemas. Never put a key in this variable. It applies to Start game, Compile and renderer conversions. Other requests retain the interview model. No automatic paid retry occurs.
 
+Open [Studio usage](docs/studio-usage.png) after a request to see build and other request counts and cumulative tokens across projects in this tab. Enter USD prices per million tokens for each returned model to estimate the total. Cached input is deducted from regular input. Only rates for used categories are required. Reload and Undo preserve the meter. Closing the tab ends the session. Estimates exclude calls without usage reports, including some interrupted requests. Check provider billing for actual spend.
+
 Run `node scripts/compiler.test.mjs` for a reproducible size comparison. With the local app on port 4173 and Playwright Chromium installed, run `node scripts/compile-check.mjs` for a mocked browser check.
 
 ## Earlier preset projects

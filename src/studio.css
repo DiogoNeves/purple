@@ -140,3 +140,9 @@ body:has(.studio) {
 .compile-bar button {margin-left:auto}
 .compile-bar details {width:100%; overflow-wrap:anywhere; color:var(--muted)}
 .compile-bar summary {cursor:pointer}
+
+.studio details.studio-usage {max-height:none; overflow:visible; font-size:.875rem; color:var(--muted); overflow-wrap:anywhere; margin:10px 0}
+.studio-usage summary {cursor:pointer}
+.studio-usage fieldset {min-width:0; border:1px solid #ddd6e8; border-radius:8px}
+.studio-usage label {display:inline-flex; flex-direction:column; margin:0 10px 6px 0}
+.studio-usage input {width:8em; padding:6px; font:inherit}

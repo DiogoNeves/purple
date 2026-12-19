@@ -9,9 +9,10 @@ export async function* lines(body) {
   if (tail) yield tail;
 }
 
-export async function readPlan(body, onPreview) {
+export async function readPlan(body, onPreview, onUsage) {
   for await (const line of lines(body)) {
     const event = JSON.parse(line);
+    if (event.usage) onUsage?.(event);
     if (event.graph) return event;
     if (event.preview) onPreview(event.preview);
   }

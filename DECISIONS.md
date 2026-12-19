@@ -255,3 +255,7 @@ Keep the existing interview model for interactive decisions. Allow the operator 
 Keep the graph and linked review flags in the browser. Capture the active Game answers before the first local edit. Diff by decision ID, including branch removals and restorations. Preserve the baseline through reload and failed first frames. Accepting a compile clears it. Keep the full-context interview available for adaptive questions and dependency analysis. A delta can miss a constraint that the current code does not express.
 
 Send the existing modules because requests are stateless and code fragments share scope. Compare the serialized input against the same request with active decisions and recent chat. Show provider-reported tokens separately. The graph may be a small share of total cost when code or generated output dominates.
+
+## 0033 — Measure Studio costs across attempts
+
+Keep the brief, engine and code ahead of the decision changes so repeated prefixes can benefit from provider caching. A changed module can invalidate the rest of the prefix. Show actual cached tokens and count reported attempts even when generation stops early or the player rejects the result. Store aggregates and user-entered rates per returned model in tab session storage, outside project undo and export. Unreported charges and nonstandard pricing remain visible only through the provider.

@@ -1,4 +1,7 @@
 import './studio.css';
+import { Usage } from './usage-panel';
+import { recordUsage } from './usage.js';
+const usageKey = 'purple-studio-usage-v1';
 import { compilePayload, compareInputs, decisionContext, discardDraft, stageChoice } from './compile';
 import { Actions, Consequences, TrialControls, Tradeoffs } from './decision-actions';
 import { starfall, editStarter } from './starfall';
@@ -64,7 +67,12 @@ function Player({ game, result, publishing, onSource }) {
 export function Studio({ previous, previousBrief }) {
   const [game, setGame] = useState(() => load(key));
   const [immediate, setImmediate] = useState(false);
-  const [usage, setUsage] = useState(null);
+  const [usage, setUsage] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem(usageKey)) ?? []; } catch { return []; }
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem(usageKey, JSON.stringify(usage)); } catch { /* In-memory only. */ }
+  }, [usage]);
   const [publishing,setPublishing] = useState(false);
   const [source,setSource] = useState('');
   const [past, setPast] = useState([]);
@@ -237,9 +245,9 @@ export function Studio({ previous, previousBrief }) {
         413: 'This project exceeds the current model input budget.', 429: 'Local AI budget reached.',
         503: 'Allow Keychain access or run npm run key:setup.',
       })[response.status] ?? 'Generation failed. Try again.');
-      const { graph, model, usage: tokens } = await readPlan(response.body, setPreview);
+      const { graph } = await readPlan(response.body, setPreview, event =>
+        setUsage(old => recordUsage(old, event, action.type)));
       if (controller.signal.aborted) return;
-      setUsage(tokens ? { model, ...tokens } : null);
       if (action.type === 'study') {
         if (!graph.plan || graph.comparisons.length !== action.options.length) throw new Error('Incomplete comparison. Try again.');
         saveStudy(action.id, graph);
@@ -477,11 +485,11 @@ export function Studio({ previous, previousBrief }) {
           }}>Discard changes</button>}
           {sizes && <small>Compile or discard to resume AI tools and publishing.</small>}
           {sizes && <details><summary>OpenAI input · {sizes.input.toLocaleString()} bytes vs {sizes.full.toLocaleString()} with full graph and chat</summary>
-            <p>Decision changes use {sizes.delta} bytes vs {sizes.graph} for all active decisions. Both include the brief, release settings and current code. Excludes instructions and schema. Bytes measure size, not price.</p>
+            <p>Decision changes use {sizes.delta} bytes vs {sizes.graph} for all active decisions. Both totals include {sizes.code.toLocaleString()} bytes of game modules, plus the brief and release settings. Excludes instructions and schema. Bytes measure size, not price.</p>
             {buildRequest.decisions.map(item => <p key={item.id}>{item.question} {item.previous && item.previous + ' → '}{item.answer ?? 'Inactive'}</p>)}
           </details>}
         </div>}
-        {usage && <small>Last completed request · {usage.model} · {usage.input_tokens} input tokens ({usage.input_tokens_details?.cached_tokens ?? 0} cached) · {usage.output_tokens} output tokens</small>}
+        <Usage rows={usage} update={setUsage}/>
         {error && <p role="alert">{error}</p>}
         {publishing && current ? <Publish game={current} save={accept} html={source} download={saveFile} integrate={()=>{
           setPublishing(false); switchAspect('Game');
